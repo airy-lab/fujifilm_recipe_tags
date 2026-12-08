@@ -1,7 +1,7 @@
 --[[
   fujifilm_recipe_tags.lua
   Version: 1.0.0
-  Author:  Airy-Lab (https://github.com)
+  Author:  Airy-Lab (https://github.com/Airy-Lab)
   License: MIT
 
   Description:
