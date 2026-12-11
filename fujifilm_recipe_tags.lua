@@ -1,16 +1,31 @@
 --[[
   fujifilm_recipe_tags.lua
-  Version: 1.1.0
+  Version: 1.2.0
   Author:  Airy-Lab (https://github.com/airy-lab)
   License: MIT
 
   Description:
   Reads Fujifilm (.RAF, .JPG/.JPEG, .HEIF/.HEIC/.HIF) MakerNotes via ExifTool
-  and writes structured, workflow-ordered recipe tags (e.g., "Fuji | [01] Film: Classic Chrome")
+  and writes structured, workflow-ordered recipe tags (e.g., "Fuji | [01] Film Simulation: Classic Chrome")
   in darktable. Supports zh_TW, zh_CN, ja_JP, en_US with automatic UI language detection,
-  bidirectional tree-style group checkboxes (Color & Tone / Texture & Detail),
+  bidirectional tree-style group checkboxes (Color / Tone / Detail),
   automatic replacement of same-[XX] tags from other languages when tagging,
   dedicated manual tree checkboxes, batch ExifTool (-j) reading, and a Skip Default Values option.
+
+  Tag order (v1.2.0):
+    Color : [01] Film Simulation  [02] Color  [03] Color Chrome Effect  [04] Color Chrome FX Blue
+            [05] White Balance    [06] WB Shift
+    Tone  : [07] Dynamic Range    [08] Highlight Tone  [09] Shadow Tone  [10] D Range Priority
+    Detail: [11] Sharpness  [12] High ISO NR  [13] Grain Roughness  [14] Grain Size  [15] Clarity
+
+  Notes:
+  - If the camera's Saturation field is a B&W / Acros value (0x300-0x303, 0x310, 0x500-0x503),
+    it is written to [01] Film Simulation instead of [02] Color.
+  - If White Balance is Kelvin (0xff0), [05] shows the color temperature (e.g. 5600K).
+  - Auto / manual dynamic range are merged into [07] as DR100 / DR200 / DR400.
+  - Panel always shows full names. A checkbox (default ON) chooses whether tags are written with
+    short names (PARAMS[].pre) or full names (PARAMS[].ui). An empty short name writes "Fuji | [NN] value".
+    Tags with the same [NN] are always replaced, so short and full names never coexist.
 
   Requirements:
 - darktable (Lua API 7.0.0+)
@@ -75,107 +90,143 @@ local I18N = {
         title = "Fujifilm 參數標籤", lang_lbl = "語言 / Language", lang_tip = "選擇介面與標籤語言（Auto 自動跟隨 darktable 語系）",
         auto_imp = "匯入新照片時自動標注", auto_tip = "勾選後，每次匯入富士照片（RAF / JPG / HEIF）都會自動寫入參數標籤",
         skip_def = "僅標注非預設值（變更項目）",
-        skip_def_tip = "略過預設值（如 0、Off、Normal、100% 或白平衡偏移全 0），只寫入有調整的參數",
+        skip_def_tip = "略過預設值（如色彩 0、彩色效果 Off、白平衡偏移 R0 B0、DR100、明暗部色調 0、銳利度 0、降噪 0、顆粒 Off、清晰度 0 或無讀值），只寫入有調整的參數",
+        short_tag = "標籤使用短名稱",
+        short_tag_tip = "勾選：以短名稱寫入標籤（如 Fuji | [08] H色調: +1）；取消：以完整名稱寫入（如 Fuji | [08] 明亮部色調: +1）。重新標注時，同編號的舊標籤會被取代，不會同時存在",
         all = "全選項目", none = "全部取消",
-        grp_color = "色彩與色調", grp_color_tip = "勾選或取消全部 [01]～[12] 色彩與動態範圍參數",
-        grp_detail = "質感與細節", grp_detail_tip = "勾選或取消全部 [13]～[17] 顆粒、清晰度、銳利度與降噪",
+        grp_color = "色彩", grp_color_tip = "勾選或取消全部 [01]～[06] 色彩參數",
+        grp_tone = "色調", grp_tone_tip = "勾選或取消全部 [07]～[10] 動態範圍與明暗部色調",
+        grp_detail = "細節", grp_detail_tip = "勾選或取消全部 [11]～[15] 銳利度、降噪、顆粒與清晰度",
         sec = "勾選要標注的參數",
         run = "▶ 為選取的照片加上標籤", run_tip = "針對目前在燈箱選取的所有照片執行參數標注",
         clr = "✖ 清除選取照片的 Fuji 標籤", clr_tip = "移除選取照片上所有由本腳本建立的 Fuji 標籤",
         sc = "Fujifilm 參數標籤：執行標注", no_sel = "請先在燈箱選取至少一張富士照片（RAF / JPG / HEIF）",
-        running = "正在寫入 %d 張照片的富士參數標籤...", done = "富士參數標籤寫入完成！",
+        running = "正在寫入 %d 張照片的富士參數標籤...",
         clr_no = "請先在燈箱選取要清除標籤的照片",
-        clr_ok = function(i, t) return string.format("已從 %d 張照片移除 %d 個 Fuji 標籤", i, t) end
+        msg_tag = "選取 %d 張｜富士 %d 張（已標注 %d 張｜未標注 %d 張）",
+        msg_clear = "選取 %d 張｜富士 %d 張（已清除 %d 張｜無標籤 %d 張）",
+        msg_import = "自動匯入 %d 張｜富士 %d 張（已標注 %d 張｜未標注 %d 張）",
     },
     zh_CN = {
         title = "Fujifilm 参数标签", lang_lbl = "语言 / Language", lang_tip = "选择界面与标签语言（Auto 自动跟随 darktable 语系）",
         auto_imp = "导入新照片时自动标注", auto_tip = "勾选后，每次导入富士照片（RAF / JPG / HEIF）都会自动写入参数标签",
         skip_def = "仅标注非默认值（变更项目）",
-        skip_def_tip = "跳过默认值（如 0、Off、Normal、100% 或白平衡偏移全 0），只写入有调整的参数",
+        skip_def_tip = "跳过默认值（如色彩 0、彩色效果 Off、白平衡偏移 R0 B0、DR100、明暗部色调 0、锐度 0、降噪 0、颗粒 Off、清晰度 0 或无读值），只写入有调整的参数",
+        short_tag = "标签使用短名称",
+        short_tag_tip = "勾选：以短名称写入标签（如 Fuji | [08] 高光: +1）；取消：以完整名称写入（如 Fuji | [08] 高光色调: +1）。重新标注时，同编号的旧标签会被替换，不会同时存在",
         all = "全选项目", none = "全部取消",
-        grp_color = "色彩与色调", grp_color_tip = "勾选或取消全部 [01]～[12] 色彩与动态范围参数",
-        grp_detail = "质感与细节", grp_detail_tip = "勾选或取消全部 [13]～[17] 颗粒、清晰度、锐利度与降噪",
+        grp_color = "色彩", grp_color_tip = "勾选或取消全部 [01]～[06] 色彩参数",
+        grp_tone = "色调", grp_tone_tip = "勾选或取消全部 [07]～[10] 动态范围与明暗部色调",
+        grp_detail = "细节", grp_detail_tip = "勾选或取消全部 [11]～[15] 锐度、降噪、颗粒与清晰度",
         sec = "勾选要标注的参数",
         run = "▶ 为选中的照片添加标签", run_tip = "针对当前在灯箱中选中的所有照片执行参数标注",
         clr = "✖ 清除选中照片的 Fuji 标签", clr_tip = "移除选中照片上所有由本脚本创建的 Fuji 标签",
         sc = "Fujifilm 参数标签：执行标注", no_sel = "请先在灯箱中选中至少一张富士照片（RAF / JPG / HEIF）",
-        running = "正在写入 %d 张照片的富士参数标签...", done = "富士参数标签写入完成！",
+        running = "正在写入 %d 张照片的富士参数标签...",
         clr_no = "请先在灯箱中选中要清除标签的照片",
-        clr_ok = function(i, t) return string.format("已从 %d 张照片移除 %d 个 Fuji 标签", i, t) end
+        msg_tag = "选中 %d 张｜富士 %d 张（已标注 %d 张｜未标注 %d 张）",
+        msg_clear = "选中 %d 张｜富士 %d 张（已清除 %d 张｜无标签 %d 张）",
+        msg_import = "自动导入 %d 张｜富士 %d 张（已标注 %d 张｜未标注 %d 张）",
     },
     ja_JP = {
         title = "Fujifilm レシピタグ", lang_lbl = "言語 / Language", lang_tip = "UIとタグの言語を選択（Auto は darktable に追従）",
         auto_imp = "インポート時に自動タグ付け", auto_tip = "富士フイルム画像（RAF / JPG / HEIF）読み込み時に自動でパラメータタグを付与します",
         skip_def = "デフォルト値以外のみ付与（変更項目）",
-        skip_def_tip = "0、Off、Normal、100%、WBシフト全0などの既定値をスキップし、変更された項目のみ書き込みます",
+        skip_def_tip = "カラー0、カラークローム Off、WBシフト R0 B0、DR100、ハイライト/シャドウ 0、シャープネス0、NR 0、グレイン Off、明瞭度0、または値なしをスキップし、変更された項目のみ書き込みます",
+        short_tag = "タグに短い名称を使用",
+        short_tag_tip = "オン：短い名称で書き込み（例 Fuji | [08] Hトーン: +1）／オフ：正式名称で書き込み（例 Fuji | [08] ハイライトトーン: +1）。再タグ付け時は同番号の旧タグが置き換えられ、両方が併存することはありません",
         all = "すべて選択", none = "すべて解除",
-        grp_color = "カラー・階調", grp_color_tip = "[01]～[12] カラー・ダイナミックレンジ項目を一括切替",
-        grp_detail = "質感・ディテール", grp_detail_tip = "[13]～[17] グレイン・明瞭度・シャープネス・NRを一括切替",
+        grp_color = "カラー", grp_color_tip = "[01]～[06] カラー項目を一括切替",
+        grp_tone = "トーン", grp_tone_tip = "[07]～[10] ダイナミックレンジ・ハイライト・シャドウ・Dレンジ優先を一括切替",
+        grp_detail = "ディテール", grp_detail_tip = "[11]～[15] シャープネス・NR・グレイン・明瞭度を一括切替",
         sec = "タグ付けする項目を選択",
         run = "▶ 選択した写真にタグを付与", run_tip = "選択中のすべての写真にパラメータタグを書き込みます",
         clr = "✖ 選択写真の Fuji タグを削除", clr_tip = "選択中の写真から Fuji タグをすべて削除します",
         sc = "Fujifilm レシピタグ：タグを付与", no_sel = "富士フイルムの写真（RAF / JPG / HEIF）を1枚以上選択してください",
-        running = "%d 枚の写真に富士フイルム設定タグを書き込み中...", done = "富士フイルム設定タグの書き込みが完了しました！",
+        running = "%d 枚の写真に富士フイルム設定タグを書き込み中...",
         clr_no = "タグを削除する写真をライトテーブルで選択してください",
-        clr_ok = function(i, t) return string.format("%d 枚の写真から %d 個の Fuji タグを削除しました", i, t) end
+        msg_tag = "選択 %d 枚｜富士フイルム %d 枚（タグ付け %d 枚｜未タグ付け %d 枚）",
+        msg_clear = "選択 %d 枚｜富士フイルム %d 枚（クリア %d 枚｜タグなし %d 枚）",
+        msg_import = "自動インポート %d 枚｜富士フイルム %d 枚（タグ付け %d 枚｜未タグ付け %d 枚）",
     },
     en_US = {
         title = "Fujifilm Recipe Tags", lang_lbl = "Language", lang_tip = "Select UI & tag language (Auto follows darktable UI)",
         auto_imp = "Auto-tag on import", auto_tip = "Automatically tag Fujifilm images (RAF / JPG / HEIF) on import",
         skip_def = "Skip Default Values (Changed Only)",
-        skip_def_tip = "Skip default values (such as 0, Off, Normal, 100%, or all-zero WB shift) and tag only changed settings",
+        skip_def_tip = "Skip defaults (Color 0, Chrome Off, WB Shift R0 B0, DR100, Highlight/Shadow 0, Sharpness 0, NR 0, Grain Off, Clarity 0, or no value) and tag only changed settings",
+        short_tag = "Use short names in tags",
+        short_tag_tip = "On: write short names (e.g. Fuji | [08] H Tone: +1). Off: write full names (e.g. Fuji | [08] Highlight Tone: +1). Re-tagging replaces the old tag with the same number, so both never coexist",
         all = "Select All", none = "Select None",
-        grp_color = "Color & Tone", grp_color_tip = "Toggle all [01]-[12] Color & Dynamic Range parameters",
-        grp_detail = "Texture & Detail", grp_detail_tip = "Toggle all [13]-[17] Grain, Clarity, Sharpness & NR parameters",
+        grp_color = "Color", grp_color_tip = "Toggle all [01]-[06] Color parameters",
+        grp_tone = "Tone", grp_tone_tip = "Toggle all [07]-[10] Dynamic Range, Highlight, Shadow & D Range Priority",
+        grp_detail = "Detail", grp_detail_tip = "Toggle all [11]-[15] Sharpness, NR, Grain & Clarity",
         sec = "Parameters to Tag",
         run = "▶ Tag Selected Images", run_tip = "Apply recipe tags to currently selected images",
         clr = "✖ Clear Fuji Tags", clr_tip = "Remove all Fuji recipe tags from selected images",
         sc = "Fujifilm Recipe Tags: Tag Selected", no_sel = "Please select at least one Fujifilm image (RAF / JPG / HEIF)",
-        running = "Tagging %d Fujifilm image(s)...", done = "Fujifilm recipe tagging completed!",
+        running = "Tagging %d Fujifilm image(s)...",
         clr_no = "Please select images to clear tags from",
-        clr_ok = function(i, t) return string.format("Removed %d Fuji tag(s) from %d image(s)", t, i) end
+        msg_tag = "Selected %d | Fujifilm %d (Tagged %d | Untagged %d)",
+        msg_clear = "Selected %d | Fujifilm %d (Cleared %d | No tags %d)",
+        msg_import = "Imported %d | Fujifilm %d (Tagged %d | Untagged %d)",
     }
 }
 
 local GROUPS = {
     { id = "color",  i18n_lbl = "grp_color",  i18n_tip = "grp_color_tip" },
+    { id = "tone",   i18n_lbl = "grp_tone",   i18n_tip = "grp_tone_tip" },
     { id = "detail", i18n_lbl = "grp_detail", i18n_tip = "grp_detail_tip" },
 }
 
 local PARAMS = {
-    { id = "film_mode",    num = "01", grp = "color",  def = true, ui = { zh_TW = "[01] 軟片模擬",       zh_CN = "[01] 胶片模拟",       ja_JP = "[01] フィルムシミュレーション",       en_US = "[01] Film Mode" },            pre = { zh_TW = "軟片",       zh_CN = "胶片",       ja_JP = "フィルム",             en_US = "Film" } },
-    { id = "auto_dr",      num = "02", grp = "color",  def = true, ui = { zh_TW = "[02] 自動動態範圍",   zh_CN = "[02] 自动动态范围",   ja_JP = "[02] ダイナミックレンジ (AUTO)",     en_US = "[02] Auto Dynamic Range" },   pre = { zh_TW = "自動DR",     zh_CN = "自动DR",     ja_JP = "自動DR",               en_US = "Auto DR" } },
-    { id = "dev_dr",       num = "03", grp = "color",  def = true, ui = { zh_TW = "[03] 手動動態範圍",   zh_CN = "[03] 手动动态范围",   ja_JP = "[03] ダイナミックレンジ",             en_US = "[03] Manual Dynamic Range" }, pre = { zh_TW = "動態範圍",   zh_CN = "动态范围",   ja_JP = "DR",                   en_US = "DR" } },
-    { id = "dr_priority",  num = "04", grp = "color",  def = true, ui = { zh_TW = "[04] D範圍優先",      zh_CN = "[04] D范围优先",      ja_JP = "[04] Dレンジ優先",                    en_US = "[04] D Range Priority" },     pre = { zh_TW = "D範圍優先",  zh_CN = "D范围优先",  ja_JP = "Dレンジ優先",          en_US = "DR Priority" } },
-    { id = "highlight",    num = "05", grp = "color",  def = true, ui = { zh_TW = "[05] 高光色調",       zh_CN = "[05] 高光色调",       ja_JP = "[05] ハイライトトーン",               en_US = "[05] Highlight Tone" },       pre = { zh_TW = "高光",       zh_CN = "高光",       ja_JP = "ハイライト",           en_US = "Highlight" } },
-    { id = "shadow",       num = "06", grp = "color",  def = true, ui = { zh_TW = "[06] 陰影色調",       zh_CN = "[06] 阴影色调",       ja_JP = "[06] シャドウトーン",                 en_US = "[06] Shadow Tone" },          pre = { zh_TW = "陰影",       zh_CN = "阴影",       ja_JP = "シャドウ",             en_US = "Shadow" } },
-    { id = "saturation",   num = "07", grp = "color",  def = true, ui = { zh_TW = "[07] 飽和度 / 黑白",  zh_CN = "[07] 饱和度 / 黑白",  ja_JP = "[07] カラー / モノクロ",              en_US = "[07] Color / B&W" },          pre = { zh_TW = "飽和度/黑白", zh_CN = "饱和度/黑白", ja_JP = "カラー/モノクロ",      en_US = "Color/BW" } },
-    { id = "color_chrome", num = "08", grp = "color",  def = true, ui = { zh_TW = "[08] 色彩效果",       zh_CN = "[08] 色彩效果",       ja_JP = "[08] カラークローム・エフェクト",     en_US = "[08] Color Chrome Effect" },  pre = { zh_TW = "色彩效果",   zh_CN = "色彩效果",   ja_JP = "カラークローム",       en_US = "Chrome" } },
-    { id = "chrome_blue",  num = "09", grp = "color",  def = true, ui = { zh_TW = "[09] 色彩效果藍色",   zh_CN = "[09] 色彩效果蓝色",   ja_JP = "[09] カラークローム・エフェクト・ブルー", en_US = "[09] Color Chrome FX Blue" }, pre = { zh_TW = "色彩效果藍", zh_CN = "色彩效果蓝", ja_JP = "カラークロームブルー", en_US = "Chrome Blue" } },
-    { id = "wb_mode",      num = "10", grp = "color",  def = true, ui = { zh_TW = "[10] 白平衡模式",     zh_CN = "[10] 白平衡模式",     ja_JP = "[10] ホワイトバランス",               en_US = "[10] White Balance" },        pre = { zh_TW = "白平衡",     zh_CN = "白平衡",     ja_JP = "WB",                   en_US = "WB" } },
-    { id = "color_temp",   num = "11", grp = "color",  def = true, ui = { zh_TW = "[11] 色溫 K 數",      zh_CN = "[11] 色温 K 值",      ja_JP = "[11] 色温度 (K)",                     en_US = "[11] Color Temperature" },    pre = { zh_TW = "色溫",       zh_CN = "色温",       ja_JP = "色温度",               en_US = "Temp" } },
-    { id = "wb_shift",     num = "12", grp = "color",  def = true, ui = { zh_TW = "[12] 白平衡偏移",     zh_CN = "[12] 白平衡偏移",     ja_JP = "[12] WBシフト",                       en_US = "[12] WB Shift" },             pre = { zh_TW = "白平衡偏移", zh_CN = "白平衡偏移", ja_JP = "WBシフト",             en_US = "WB Shift" } },
-    { id = "grain_rough",  num = "13", grp = "detail", def = true, ui = { zh_TW = "[13] 顆粒強度",       zh_CN = "[13] 颗粒强度",       ja_JP = "[13] グレイン・エフェクト (強弱)",    en_US = "[13] Grain Roughness" },      pre = { zh_TW = "顆粒",       zh_CN = "颗粒",       ja_JP = "グレイン強弱",         en_US = "Grain" } },
-    { id = "grain_size",   num = "14", grp = "detail", def = true, ui = { zh_TW = "[14] 顆粒大小",       zh_CN = "[14] 颗粒大小",       ja_JP = "[14] グレイン・エフェクト (サイズ)",  en_US = "[14] Grain Size" },           pre = { zh_TW = "顆粒大小",   zh_CN = "颗粒大小",   ja_JP = "グレインサイズ",       en_US = "Grain Size" } },
-    { id = "clarity",      num = "15", grp = "detail", def = true, ui = { zh_TW = "[15] 清晰度",         zh_CN = "[15] 清晰度",         ja_JP = "[15] 明瞭度",                         en_US = "[15] Clarity" },              pre = { zh_TW = "清晰度",     zh_CN = "清晰度",     ja_JP = "明瞭度",               en_US = "Clarity" } },
-    { id = "sharpness",    num = "16", grp = "detail", def = true, ui = { zh_TW = "[16] 銳利度",         zh_CN = "[16] 锐利度",         ja_JP = "[16] シャープネス",                   en_US = "[16] Sharpness" },            pre = { zh_TW = "銳利度",     zh_CN = "锐利度",     ja_JP = "シャープネス",         en_US = "Sharpness" } },
-    { id = "noise_red",    num = "17", grp = "detail", def = true, ui = { zh_TW = "[17] 高ISO降噪",      zh_CN = "[17] 高ISO降噪",      ja_JP = "[17] 高感度ノイズ低減",               en_US = "[17] High ISO NR" },          pre = { zh_TW = "高ISO降噪",  zh_CN = "高ISO降噪",  ja_JP = "高感度ノイズ低減",     en_US = "High ISO NR" } },
+    -- Color
+    { id = "film_mode",    num = "01", grp = "color",  def = true, ui = { zh_TW = "[01] 軟片模擬",             zh_CN = "[01] 胶片模拟",             ja_JP = "[01] フィルムシミュレーション",       en_US = "[01] Film Simulation" },      pre = { zh_TW = "",           zh_CN = "",           ja_JP = "",                 en_US = "" } },
+    { id = "saturation",   num = "02", grp = "color",  def = true, ui = { zh_TW = "[02] 色彩",                 zh_CN = "[02] 色彩",                 ja_JP = "[02] カラー",                         en_US = "[02] Color" },                pre = { zh_TW = "色彩",       zh_CN = "色彩",       ja_JP = "カラー",           en_US = "Color" } },
+    { id = "color_chrome", num = "03", grp = "color",  def = true, ui = { zh_TW = "[03] 色彩效果",             zh_CN = "[03] 彩色效果",             ja_JP = "[03] カラークローム・エフェクト",     en_US = "[03] Color Chrome Effect" },  pre = { zh_TW = "色彩效果",   zh_CN = "彩色效果",   ja_JP = "カラークローム",   en_US = "Chrome" } },
+    { id = "chrome_blue",  num = "04", grp = "color",  def = true, ui = { zh_TW = "[04] 色彩效果藍色",         zh_CN = "[04] 彩色FX蓝色",           ja_JP = "[04] カラークローム ブルー",          en_US = "[04] Color Chrome FX Blue" }, pre = { zh_TW = "色彩效果藍", zh_CN = "彩色FX蓝",   ja_JP = "クロームブルー",   en_US = "Chrome Blue" } },
+    { id = "wb_mode",      num = "05", grp = "color",  def = true, ui = { zh_TW = "[05] 白平衡模式",           zh_CN = "[05] 白平衡模式",           ja_JP = "[05] ホワイトバランス",               en_US = "[05] White Balance" },        pre = { zh_TW = "白平衡",     zh_CN = "白平衡",     ja_JP = "WB",               en_US = "WB" } },
+    { id = "wb_shift",     num = "06", grp = "color",  def = true, ui = { zh_TW = "[06] 白平衡偏移",           zh_CN = "[06] 白平衡偏移",           ja_JP = "[06] WBシフト",                       en_US = "[06] WB Shift" },             pre = { zh_TW = "WB偏移",     zh_CN = "WB偏移",     ja_JP = "WBシフト",         en_US = "WB Shift" } },
+    -- Tone
+    { id = "dyn_range",    num = "07", grp = "tone",   def = true, ui = { zh_TW = "[07] 動態範圍",             zh_CN = "[07] 动态范围",             ja_JP = "[07] ダイナミックレンジ",             en_US = "[07] Dynamic Range" },        pre = { zh_TW = "",           zh_CN = "",           ja_JP = "",                 en_US = "" } },
+    { id = "highlight",    num = "08", grp = "tone",   def = true, ui = { zh_TW = "[08] 明亮部色調",           zh_CN = "[08] 高光色调",             ja_JP = "[08] ハイライトトーン",               en_US = "[08] Highlight Tone" },       pre = { zh_TW = "H色調",      zh_CN = "高光",       ja_JP = "Hトーン",          en_US = "H Tone" } },
+    { id = "shadow",       num = "09", grp = "tone",   def = true, ui = { zh_TW = "[09] 陰暗部色調",           zh_CN = "[09] 阴影色调",             ja_JP = "[09] シャドウトーン",                 en_US = "[09] Shadow Tone" },          pre = { zh_TW = "S色調",      zh_CN = "阴影",       ja_JP = "Sトーン",          en_US = "S Tone" } },
+    { id = "dr_priority",  num = "10", grp = "tone",   def = true, ui = { zh_TW = "[10] 動態範圍優先",         zh_CN = "[10] 动态范围优先",         ja_JP = "[10] Dレンジ優先",                    en_US = "[10] D Range Priority" },     pre = { zh_TW = "DR優先",     zh_CN = "DR优先",     ja_JP = "DR-P",             en_US = "DR-P" } },
+    -- Detail
+    { id = "sharpness",    num = "11", grp = "detail", def = true, ui = { zh_TW = "[11] 銳利度",               zh_CN = "[11] 锐度",                 ja_JP = "[11] シャープネス",                   en_US = "[11] Sharpness" },            pre = { zh_TW = "銳利度",     zh_CN = "锐度",       ja_JP = "シャープネス",     en_US = "Sharpness" } },
+    { id = "noise_red",    num = "12", grp = "detail", def = true, ui = { zh_TW = "[12] 高ISO雜訊消除",        zh_CN = "[12] 高ISO降噪",            ja_JP = "[12] 高感度ノイズ低減",               en_US = "[12] High ISO NR" },          pre = { zh_TW = "NR",         zh_CN = "NR",         ja_JP = "NR",               en_US = "NR" } },
+    { id = "grain_rough",  num = "13", grp = "detail", def = true, ui = { zh_TW = "[13] 顆粒效果（強度）",     zh_CN = "[13] 颗粒效果（强度）",     ja_JP = "[13] グレイン・エフェクト（強弱）",   en_US = "[13] Grain Roughness" },      pre = { zh_TW = "顆粒強度",   zh_CN = "颗粒强度",   ja_JP = "グレイン強弱",     en_US = "Grain" } },
+    { id = "grain_size",   num = "14", grp = "detail", def = true, ui = { zh_TW = "[14] 顆粒效果（尺寸）",     zh_CN = "[14] 颗粒效果（大小）",     ja_JP = "[14] グレイン・エフェクト（サイズ）", en_US = "[14] Grain Size" },           pre = { zh_TW = "顆粒尺寸",   zh_CN = "颗粒大小",   ja_JP = "グレインサイズ",   en_US = "Grain Size" } },
+    { id = "clarity",      num = "15", grp = "detail", def = true, ui = { zh_TW = "[15] 清晰度",               zh_CN = "[15] 清晰度",               ja_JP = "[15] 明瞭度",                         en_US = "[15] Clarity" },              pre = { zh_TW = "清晰度",     zh_CN = "清晰度",     ja_JP = "明瞭度",           en_US = "Clarity" } },
 }
 
+-- Parameters whose "default" value is skipped when "Skip Default Values" is on.
+-- Not listed (always written when a value exists): film_mode [01], wb_mode [05], dr_priority [10].
 local SKIP_DEFAULT_TARGETS = {
-    auto_dr = true,
-    dev_dr = true,
-    highlight = true,
-    shadow = true,
-    saturation = true,
-    color_chrome = true,
-    chrome_blue = true,
-    wb_shift = true,
-    grain_rough = true,
-    grain_size = true,
-    clarity = true,
-    sharpness = true,
-    noise_red = true,
+    saturation   = true,  -- [02] 0 (normal)
+    color_chrome = true,  -- [03] Off
+    chrome_blue  = true,  -- [04] Off
+    wb_shift     = true,  -- [06] R0 B0
+    dyn_range    = true,  -- [07] DR100
+    highlight    = true,  -- [08] 0
+    shadow       = true,  -- [09] 0
+    sharpness    = true,  -- [11] 0 (normal)
+    noise_red    = true,  -- [12] 0 (normal)
+    grain_rough  = true,  -- [13] Off
+    grain_size   = true,  -- [14] Off
+    clarity      = true,  -- [15] 0
+}
+
+-- Saturation (0x1003) values that really mean a monochrome film simulation
+local MONO_NAMES = {
+    [0x300] = "None (B&W)",
+    [0x301] = "B&W Red Filter",
+    [0x302] = "B&W Yellow Filter",
+    [0x303] = "B&W Green Filter",
+    [0x310] = "B&W Sepia",
+    [0x500] = "Acros",
+    [0x501] = "Acros Red Filter",
+    [0x502] = "Acros Yellow Filter",
+    [0x503] = "Acros Green Filter",
 }
 
 local group_items = {}
@@ -189,6 +240,17 @@ for _, items in pairs(group_items) do
     for idx, p in ipairs(items) do
         p.is_last_in_group = (idx == #items)
     end
+end
+
+-- Tag prefix: short name (p.pre) when use_short is true, otherwise the full panel name without "[NN] ".
+-- An empty short name means the tag is written as "Fuji | [NN] value" (no "name:" part).
+local function get_tag_prefix(p, lang, use_short)
+    if use_short and p.pre then
+        local sname = p.pre[lang] or p.pre.en_US
+        if sname ~= nil then return sname end
+    end
+    local ui = p.ui[lang] or p.ui.en_US
+    return (ui:gsub("^%[%d+%]%s*", ""))
 end
 
 local function format_tree_label(p, lang)
@@ -212,10 +274,6 @@ end
 
 local function set_manual_pref_bool(id, val)
     dt.preferences.write(MODULE_NAME, "param_" .. id, "bool", val)
-end
-
-local function get_auto_pref_bool(id, default_val)
-    return read_bool_pref("auto_param_" .. id, default_val)
 end
 
 local function get_lang_mode()
@@ -426,6 +484,16 @@ local function normalize_exif_record(raw_rec)
     return out
 end
 
+-- Only these tags are requested from ExifTool (instead of dumping every tag of every file)
+local EXIF_TAG_ARGS = table.concat({
+    "-FilmMode", "-Saturation", "-ColorChromeEffect", "-ColorChromeFXBlue",
+    "-WhiteBalance", "-ColorTemperature", "-WhiteBalanceFineTune",
+    "-DynamicRangeSetting", "-AutoDynamicRange", "-DevelopmentDynamicRange",
+    "-HighlightTone", "-ShadowTone",
+    "-DRangePriority", "-DRangePriorityAuto", "-DRangePriorityFixed",
+    "-Sharpness", "-NoiseReduction", "-GrainEffectRoughness", "-GrainEffectSize", "-Clarity",
+}, " ")
+
 local function exiftool_batch(img_filenames)
     local cmd_bin = find_exiftool_bin()
     assert(cmd_bin, "[fujifilm_recipe_tags] exiftool not found")
@@ -443,7 +511,7 @@ local function exiftool_batch(img_filenames)
         end
 
         local bin_cmd = is_exe and ('"' .. cmd_bin .. '"') or ('"' .. cmd_bin:gsub('"', '\\"') .. '"')
-        local cmd = bin_cmd .. " -j -s " .. table.concat(quoted_files, " ")
+        local cmd = bin_cmd .. " -j -s " .. EXIF_TAG_ARGS .. " " .. table.concat(quoted_files, " ")
         local handle = io.popen(cmd)
         local json_text = ""
         if handle then
@@ -464,6 +532,10 @@ local function exiftool_batch(img_filenames)
     return results_by_path
 end
 
+local function trim(s)
+    return (tostring(s):gsub("^%s*(.-)%s*$", "%1"))
+end
+
 local function clean_num(val)
     if not val then return nil end
     return tostring(val):match("^%s*([%+%-]?%d+%.?%d*)") or val
@@ -471,7 +543,7 @@ end
 
 local function clean_sharpness(val)
     if not val then return nil end
-    local s = tostring(val):gsub("^%s*(.-)%s*$", "%1")
+    local s = trim(val)
     local map = {
         ["Softest"] = "-4", ["Very Soft"] = "-3", ["Soft"] = "-2", ["Slightly Soft"] = "-1",
         ["Normal"] = "0",
@@ -508,10 +580,82 @@ local function clean_film(raw)
     return raw
 end
 
+-- Returns the monochrome / Acros name if the Saturation value is one of the
+-- B&W / Acros codes (printed text or raw numeric), otherwise nil.
+local function get_mono_name(raw)
+    if raw == nil then return nil end
+    local s = trim(raw)
+    if s == "" then return nil end
+    local n = tonumber(s)
+    if n and MONO_NAMES[n] then return MONO_NAMES[n] end
+    local l = s:lower()
+    if l:find("b&w", 1, true) or l:find("acros", 1, true) then return s end
+    return nil
+end
+
+-- White balance: Kelvin (0xff0) -> ColorTemperature (0x1005) + "K"; others unchanged
+local function build_wb_mode(ex)
+    local wb = ex["WhiteBalance"] or ex["White Balance"]
+    if not wb then return nil end
+    local s = trim(wb)
+    if s == "" then return nil end
+    local n = tonumber(s)
+    if s:lower() == "kelvin" or n == 0xff0 then
+        local ct = ex["ColorTemperature"] or ex["Color Temperature"]
+        if ct then
+            local num = clean_num(ct)
+            if num and tostring(num) ~= "" then
+                return tostring(num) .. "K"
+            end
+        end
+        return "Kelvin"
+    end
+    return s
+end
+
+-- Dynamic range: merge Auto / Manual into DR100 / DR200 / DR400
+local function build_dynamic_range(ex)
+    local setting_raw = ex["DynamicRangeSetting"] or ex["Dynamic Range Setting"]
+    local setting = setting_raw and tostring(setting_raw):lower() or ""
+    local auto = ex["AutoDynamicRange"] or ex["Auto Dynamic Range"]
+    local dev  = ex["DevelopmentDynamicRange"] or ex["Development Dynamic Range"]
+
+    local first, second = dev, auto
+    if setting:find("auto", 1, true) then
+        first, second = auto, dev
+    end
+
+    for _, v in ipairs({ first or false, second or false, setting_raw or false }) do
+        if v then
+            local n = tostring(v):match("(%d+)")
+            if n then return "DR" .. n end
+        end
+    end
+    return nil
+end
+
+-- D Range Priority strength: DRangePriorityAuto (0x1444) / DRangePriorityFixed (0x1445).
+-- DRangePriority (0x1443) tells which mode is active (Auto / Fixed); if it is missing,
+-- whichever strength field has a value is used.
+local function build_dr_priority(ex)
+    local mode = ex["DRangePriority"] or ex["D Range Priority"]
+    local auto_v  = ex["DRangePriorityAuto"]  or ex["D Range Priority Auto"]
+    local fixed_v = ex["DRangePriorityFixed"] or ex["D Range Priority Fixed"]
+
+    local first, second = auto_v, fixed_v
+    if mode and tostring(mode):lower():find("fixed", 1, true) then
+        first, second = fixed_v, auto_v
+    end
+
+    local v = first
+    if v == nil or trim(v) == "" then v = second end
+    if v == nil or trim(v) == "" then return nil end
+    return trim(v)
+end
+
 local function is_zero_num_str(s)
     if not s then return false end
-    local trimmed = tostring(s):gsub("^%s*(.-)%s*$", "%1")
-    local n = tonumber(trimmed)
+    local n = tonumber(trim(s))
     return n ~= nil and n == 0
 end
 
@@ -520,15 +664,18 @@ local function is_default_value(param_id, val)
         return false
     end
     if val == nil then return true end
-    local s = tostring(val):gsub("^%s*(.-)%s*$", "%1"):lower()
-    if s == "" or s == "off" or s == "normal" or s == "none" or s == "100%" then
+    local s = trim(val):lower()
+    if s == "" or s == "off" or s == "normal" or s == "none" then
         return true
     end
     if is_zero_num_str(s) then
         return true
     end
+    if param_id == "dyn_range" and s == "dr100" then
+        return true
+    end
     if param_id == "wb_shift" then
-        local r_val, b_val = s:match("^r([%+%-]?%d+)%s*,%s*b([%+%-]?%d+)$")
+        local r_val, b_val = s:match("^r([%+%-]?%d+)%s*,?%s*b([%+%-]?%d+)$")
         if r_val and b_val and tonumber(r_val) == 0 and tonumber(b_val) == 0 then
             return true
         end
@@ -540,10 +687,71 @@ local function is_default_value(param_id, val)
     return false
 end
 
+-- Ownership check: a tag counts as "written by this script" only if it starts with
+-- "Fuji | [NN] <known name>: " (short or full name, any language) or a name used by v1.1.x.
+-- Hand-made tags such as "Fuji | [16] my note" do not match and are never touched.
+local LEGACY_PREFIXES = {
+    ["01"] = { "軟片", "胶片", "フィルム", "Film" },
+    ["02"] = { "自動DR", "自动DR", "Auto DR" },
+    ["03"] = { "動態範圍", "动态范围", "DR" },
+    ["04"] = { "D範圍優先", "D范围优先", "Dレンジ優先", "DR Priority" },
+    ["05"] = { "高光", "ハイライト", "Highlight" },
+    ["06"] = { "陰影", "阴影", "シャドウ", "Shadow" },
+    ["07"] = { "飽和度/黑白", "饱和度/黑白", "カラー/モノクロ", "Color/BW" },
+    ["08"] = { "色彩效果", "カラークローム", "Chrome" },
+    ["09"] = { "色彩效果藍", "色彩效果蓝", "カラークロームブルー", "Chrome Blue" },
+    ["10"] = { "白平衡", "WB" },
+    ["11"] = { "色溫", "色温", "色温度", "Temp" },
+    ["12"] = { "白平衡偏移", "WBシフト", "WB Shift" },
+    ["13"] = { "顆粒", "颗粒", "グレイン強弱", "Grain" },
+    ["14"] = { "顆粒大小", "颗粒大小", "グレインサイズ", "Grain Size" },
+    ["15"] = { "清晰度", "明瞭度", "Clarity" },
+    ["16"] = { "銳利度", "锐利度", "シャープネス", "Sharpness" },
+    ["17"] = { "高ISO降噪", "高感度ノイズ低減", "High ISO NR" },
+}
+
+local TAG_HEADS = {}  -- TAG_HEADS[num][head_string] = true
+
+local function add_tag_head(num, prefix)
+    local head = "Fuji | [" .. num .. "] "
+    if prefix ~= "" then head = head .. prefix .. ": " end
+    TAG_HEADS[num] = TAG_HEADS[num] or {}
+    TAG_HEADS[num][head] = true
+end
+
+for _, prm in ipairs(PARAMS) do
+    for lang in pairs(prm.ui) do
+        add_tag_head(prm.num, get_tag_prefix(prm, lang, false))
+        add_tag_head(prm.num, get_tag_prefix(prm, lang, true))
+    end
+end
+for num, list in pairs(LEGACY_PREFIXES) do
+    for _, pre in ipairs(list) do add_tag_head(num, pre) end
+end
+
+local function matches_heads(name, heads)
+    for head in pairs(heads) do
+        if name:sub(1, #head) == head then return true end
+    end
+    return false
+end
+
+-- num = "08" -> only that number; num = nil -> any number
+local function is_script_tag(name, num)
+    if num then
+        return TAG_HEADS[num] ~= nil and matches_heads(name, TAG_HEADS[num])
+    end
+    for _, heads in pairs(TAG_HEADS) do
+        if matches_heads(name, heads) then return true end
+    end
+    return false
+end
+
+-- Removes tags of this parameter's number from the image, except `current_tag_name`
+-- (pass nil to remove all of them).
 local function replace_same_num_other_lang(image, p, current_tag_name)
-    local prefix_pat = "^Fuji%s*|%s*%[" .. p.num .. "%]%s+"
     for _, tag in ipairs(dt.tags.get_tags(image)) do
-        if tag.name ~= current_tag_name and string.match(tag.name, prefix_pat) then
+        if tag.name ~= current_tag_name and is_script_tag(tag.name, p.num) then
             dt.tags.detach(tag, image)
             if #tag == 0 then
                 dt.tags.delete(tag)
@@ -552,10 +760,17 @@ local function replace_same_num_other_lang(image, p, current_tag_name)
     end
 end
 
-local function apply_tag(image, p, val)
+local function apply_tag(image, p, val, use_short)
     if not val or val == "" then return end
-    local pre = p.pre[get_active_lang()] or p.pre.en_US
-    local tag_name = "Fuji | [" .. p.num .. "] " .. pre .. ": " .. tostring(val):gsub("^%s*(.-)%s*$", "%1"):gsub("|", "-")
+    local prefix = get_tag_prefix(p, get_active_lang(), use_short)
+    local value = trim(val):gsub("|", "-")
+    local head = "Fuji | [" .. p.num .. "]"
+    local tag_name
+    if prefix ~= "" then
+        tag_name = head .. " " .. prefix .. ": " .. value
+    else
+        tag_name = head .. " " .. value
+    end
     replace_same_num_other_lang(image, p, tag_name)
     local tagnum = dt.tags.find(tag_name) or dt.tags.create(tag_name)
     dt.tags.attach(tagnum, image)
@@ -568,52 +783,59 @@ local function is_supported_fujifilm(image)
 end
 
 local function build_recipe_vals(ex)
-    local sat = ex["Saturation"]
-    if sat and sat:match("^[%+%-]?%d+") then
-        sat = clean_num(sat)
-    end
-
-    local dev_dr = ex["DevelopmentDynamicRange"] or ex["Development Dynamic Range"] or ex["DynamicRange"] or ex["Dynamic Range"]
-    if dev_dr and string.match(dev_dr, "^%d+$") then
-        dev_dr = dev_dr .. "%"
+    -- [01] Film Simulation / [02] Color
+    -- Saturation (0x1003) holding a B&W / Acros code goes to [01]; anything else is [02].
+    local sat_raw = ex["Saturation"]
+    local mono = get_mono_name(sat_raw)
+    local film, color
+    if mono then
+        film  = mono
+        color = nil
+    else
+        film = clean_film(ex["FilmMode"] or ex["Film Mode"])
+        color = sat_raw
+        if color and tostring(color):match("^%s*[%+%-]?%d+") then
+            color = clean_num(color)
+        end
     end
 
     return {
-        film_mode    = clean_film(ex["FilmMode"] or ex["Film Mode"]),
-        auto_dr      = ex["AutoDynamicRange"] or ex["Auto Dynamic Range"],
-        dev_dr       = dev_dr,
-        dr_priority  = ex["DRangePriority"] or ex["D Range Priority"],
-        highlight    = clean_num(ex["HighlightTone"] or ex["Highlight Tone"]),
-        shadow       = clean_num(ex["ShadowTone"] or ex["Shadow Tone"]),
-        saturation   = sat,
+        film_mode    = film,
+        saturation   = color,
         color_chrome = ex["ColorChromeEffect"] or ex["Color Chrome Effect"],
         chrome_blue  = ex["ColorChromeFXBlue"] or ex["Color Chrome FX Blue"],
-        wb_mode      = ex["WhiteBalance"] or ex["White Balance"],
-        color_temp   = (ex["ColorTemperature"] or ex["Color Temperature"]) and ((ex["ColorTemperature"] or ex["Color Temperature"]) .. "K") or nil,
+        wb_mode      = build_wb_mode(ex),
         wb_shift     = format_wb_shift(ex["WhiteBalanceFineTune"] or ex["White Balance Fine Tune"]),
+        dyn_range    = build_dynamic_range(ex),
+        highlight    = clean_num(ex["HighlightTone"] or ex["Highlight Tone"]),
+        shadow       = clean_num(ex["ShadowTone"] or ex["Shadow Tone"]),
+        dr_priority  = build_dr_priority(ex),
+        sharpness    = clean_sharpness(ex["Sharpness"]),
+        noise_red    = clean_num(ex["NoiseReduction"] or ex["Noise Reduction"]),
         grain_rough  = ex["GrainEffectRoughness"] or ex["Grain Effect Roughness"],
         grain_size   = ex["GrainEffectSize"] or ex["Grain Effect Size"],
         clarity      = clean_num(ex["Clarity"]),
-        sharpness    = clean_sharpness(ex["Sharpness"]),
-        noise_red    = clean_num(ex["NoiseReduction"] or ex["Noise Reduction"])
     }
 end
 
-local function apply_recipe_from_exif(image, ex, use_auto_prefs, skip_defaults)
+local function apply_recipe_from_exif(image, ex, skip_defaults, use_short)
     if not ex or next(ex) == nil then return end
     local vals = build_recipe_vals(ex)
     for _, p in ipairs(PARAMS) do
-        local enabled = use_auto_prefs and get_auto_pref_bool(p.id, p.def) or get_manual_pref_bool(p.id, p.def)
+        local enabled = get_manual_pref_bool(p.id, p.def)  -- panel checkboxes drive manual, shortcut and import tagging
         if enabled then
             local v = vals[p.id]
-            if not (skip_defaults and is_default_value(p.id, v)) then
-                apply_tag(image, p, v)
+            if v ~= nil and v ~= "" and not (skip_defaults and is_default_value(p.id, v)) then
+                apply_tag(image, p, v, use_short)
+            else
+                -- skipped (default value) or no value: drop any outdated tag with this number
+                replace_same_num_other_lang(image, p, nil)
             end
         end
     end
 end
 
-local function tag_fujifilm_batch(images, use_auto_prefs)
+local function tag_fujifilm_batch(images)
     local supported = {}
     local paths = {}
     for _, img in ipairs(images) do
@@ -623,17 +845,22 @@ local function tag_fujifilm_batch(images, use_auto_prefs)
             table.insert(paths, p_str)
         end
     end
-    if #supported == 0 then return end
+    local fuji_count = #supported
+    if fuji_count == 0 then return 0, 0 end
 
     local skip_defaults = read_bool_pref("skip_default_values", true)
+    local use_short = read_bool_pref("use_short_tag_names", true)
     local exif_map = exiftool_batch(paths)
 
+    local tagged_count = 0
     for _, item in ipairs(supported) do
         local ex = exif_map[item.path]
-        if ex then
-            apply_recipe_from_exif(item.img, ex, use_auto_prefs, skip_defaults)
+        if ex and next(ex) ~= nil then
+            apply_recipe_from_exif(item.img, ex, skip_defaults, use_short)
+            tagged_count = tagged_count + 1
         end
     end
+    return fuji_count, tagged_count
 end
 
 local function tag_multi(event, shortcut)
@@ -641,25 +868,31 @@ local function tag_multi(event, shortcut)
     local imgs = dt.gui.selection()
     if #imgs == 0 then dt.print(T.no_sel) return end
     dt.print(string.format(T.running, #imgs))
-    tag_fujifilm_batch(imgs, false)
-    dt.print(T.done)
+    local fuji, tagged = tag_fujifilm_batch(imgs)
+    dt.print(string.format(T.msg_tag, #imgs, fuji, tagged, fuji - tagged))
 end
 
 local function clear_tags()
     local T = I18N[get_active_lang()] or I18N.en_US
     local imgs = dt.gui.selection()
     if #imgs == 0 then dt.print(T.clr_no) return end
-    local cnt = 0
+    local fuji, cleared = 0, 0
     for _, img in ipairs(imgs) do
-        for _, tag in ipairs(dt.tags.get_tags(img)) do
-            if string.match(tag.name, "^Fuji%s*|") then
-                dt.tags.detach(tag, img)
-                cnt = cnt + 1
-                if #tag == 0 then dt.tags.delete(tag) end
+        -- only Fujifilm images are touched; tags on any other image are left alone
+        if is_supported_fujifilm(img) then
+            fuji = fuji + 1
+            local removed = 0
+            for _, tag in ipairs(dt.tags.get_tags(img)) do
+                if is_script_tag(tag.name) then
+                    dt.tags.detach(tag, img)
+                    removed = removed + 1
+                    if #tag == 0 then dt.tags.delete(tag) end
+                end
             end
+            if removed > 0 then cleared = cleared + 1 end
         end
     end
-    dt.print(T.clr_ok(#imgs, cnt))
+    dt.print(string.format(T.msg_clear, #imgs, fuji, cleared, fuji - cleared))
 end
 
 local INIT_LANG = get_active_lang()
@@ -669,7 +902,7 @@ local manual_checkboxes = {}
 local manual_group_checkboxes = {}
 local updating_ui = false
 
-local lang_combo, auto_imp_cb, skip_def_cb, all_btn, none_btn, sec_lbl, run_btn, clr_btn
+local lang_combo, auto_imp_cb, skip_def_cb, short_cb, all_btn, none_btn, sec_lbl, run_btn, clr_btn
 
 local function is_group_all_checked(grp_id)
     for _, p in ipairs(group_items[grp_id] or {}) do
@@ -735,6 +968,8 @@ local function refresh_ui_language()
     auto_imp_cb.tooltip = T.auto_tip
     skip_def_cb.label   = T.skip_def
     skip_def_cb.tooltip = T.skip_def_tip
+    short_cb.label      = T.short_tag
+    short_cb.tooltip    = T.short_tag_tip
     all_btn.label       = T.all
     none_btn.label      = T.none
     sec_lbl.label       = T.sec
@@ -766,7 +1001,7 @@ lang_combo = dt.new_widget("combobox") {
 }
 
 auto_imp_cb = dt.new_widget("check_button") {
-    label = T_INIT.auto_imp, tooltip = T_INIT.auto_tip, value = read_bool_pref("param_auto_on_import", true),
+    label = T_INIT.auto_imp, tooltip = T_INIT.auto_tip, value = read_bool_pref("param_auto_on_import", false),
     clicked_callback = function(self) dt.preferences.write(MODULE_NAME, "param_auto_on_import", "bool", self.value) end
 }
 
@@ -775,6 +1010,14 @@ skip_def_cb = dt.new_widget("check_button") {
     value = read_bool_pref("skip_default_values", true),
     clicked_callback = function(self)
         dt.preferences.write(MODULE_NAME, "skip_default_values", "bool", self.value)
+    end
+}
+
+short_cb = dt.new_widget("check_button") {
+    label = T_INIT.short_tag, tooltip = T_INIT.short_tag_tip,
+    value = read_bool_pref("use_short_tag_names", true),
+    clicked_callback = function(self)
+        dt.preferences.write(MODULE_NAME, "use_short_tag_names", "bool", self.value)
     end
 }
 
@@ -795,6 +1038,7 @@ local box_items = {
     lang_combo,
     auto_imp_cb,
     skip_def_cb,
+    short_cb,
     dt.new_widget("separator") {},
     dt.new_widget("box") { orientation = "horizontal", all_btn, none_btn },
     sec_lbl,
@@ -842,16 +1086,39 @@ dt.register_lib(MODULE_NAME, T_INIT.title, true, false, { [dt.gui.views.lighttab
 
 if not find_exiftool_bin() then error "[fujifilm_recipe_tags] exiftool not found" end
 
+-- Auto-tag on import: post-import-image only queues Fujifilm images (cheap),
+-- post-import-film runs ONE batched ExifTool pass for everything queued.
+local pending_import = {}
+local import_total = 0
+
 dt.register_event(MODULE_NAME, "post-import-image", function(e, img)
-    if read_bool_pref("param_auto_on_import", true) then
-        tag_fujifilm_batch({ img }, true)
+    if read_bool_pref("param_auto_on_import", false) then
+        import_total = import_total + 1
+        if is_supported_fujifilm(img) then
+            table.insert(pending_import, img)
+        end
     end
+end)
+
+dt.register_event(MODULE_NAME, "post-import-film", function(e, film)
+    if import_total == 0 then return end
+    local batch, total = pending_import, import_total
+    pending_import = {}
+    import_total = 0
+    local T = I18N[get_active_lang()] or I18N.en_US
+    local fuji, tagged = 0, 0
+    if #batch > 0 then
+        dt.print(string.format(T.running, #batch))
+        fuji, tagged = tag_fujifilm_batch(batch)
+    end
+    dt.print(string.format(T.msg_import, total, fuji, tagged, fuji - tagged))
 end)
 dt.register_event(MODULE_NAME, "shortcut", tag_multi, T_INIT.sc)
 
 return {
     destroy = function()
         dt.destroy_event(MODULE_NAME, "post-import-image")
+        dt.destroy_event(MODULE_NAME, "post-import-film")
         dt.destroy_event(MODULE_NAME, "shortcut")
         dt.gui.libs[MODULE_NAME].visible = false
     end,
