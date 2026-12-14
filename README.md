@@ -68,7 +68,7 @@ The parameters are grouped into Color, Tone and Detail, collapsed by default. Cl
 - **ExifTool**, installed **before** starting darktable and available in your `PATH` or a common install location (macOS Homebrew / system paths, Linux `/usr/bin` or `/usr/local/bin`, common Windows `exiftool.exe` folders). If ExifTool cannot be found, the script will not load.
 
 ### 🚀  Installation
-1. Download `fujifilm_recipe_tags.lua` (`v1.3.2`) and place it into your darktable Lua `contrib` folder:
+1. Download `fujifilm_recipe_tags-v1.3.2.zip` from the [Releases](../../releases) page, unzip it, and place `fujifilm_recipe_tags.lua` into your darktable Lua `contrib` folder:
    - **Windows**: `%LOCALAPPDATA%\darktable\lua\contrib\`
    - **macOS**: `~/.config/darktable/lua/contrib/`
    - **Linux**: `~/.config/darktable/lua/contrib/`
@@ -76,7 +76,7 @@ The parameters are grouped into Color, Tone and Detail, collapsed by default. Cl
    ```lua
    require "contrib/fujifilm_recipe_tags"
    ```
-3. Import the 18 `.dtstyle` files from this project's `styles/` folder: in the Lighttable, expand the **styles** panel on the right, click **import**, and select all of them. They appear under the `Fujifilm Recipe Tags` group.
+3. Import the 18 `.dtstyle` files from the unzipped `styles/` folder: in the Lighttable, expand the **styles** panel on the right, click **import**, and select all of them. They appear under the `Fujifilm Recipe Tags` group.
 4. Restart **darktable**. The **Fujifilm Recipe Tags** module appears in the right-hand panel of the Lighttable view, with style application first and tagging below it.
 
 ### 🕹️  Usage
@@ -183,7 +183,7 @@ This project is licensed under the [MIT License](LICENSE). The film simulation s
 - **ExifTool**：請在啟動 darktable **之前**安裝好，並確保能在 `PATH` 或常見安裝路徑找到（macOS Homebrew／系統路徑、Linux `/usr/bin` 或 `/usr/local/bin`、Windows 常見的 `exiftool.exe` 資料夾）。找不到 ExifTool 時，腳本無法載入。
 
 ### 🚀  安裝步驟
-1. 下載 `fujifilm_recipe_tags.lua`（`v1.3.2`），放入 darktable 設定資料夾中的 `lua/contrib/` 目錄：
+1. 從 [Releases](../../releases) 頁面下載 `fujifilm_recipe_tags-v1.3.2.zip` 並解壓縮，將 `fujifilm_recipe_tags.lua` 放入 darktable 設定資料夾中的 `lua/contrib/` 目錄：
    - **Windows**：`%LOCALAPPDATA%\darktable\lua\contrib\`
    - **macOS**：`~/.config/darktable/lua/contrib/`
    - **Linux**：`~/.config/darktable/lua/contrib/`
@@ -191,7 +191,7 @@ This project is licensed under the [MIT License](LICENSE). The film simulation s
    ```lua
    require "contrib/fujifilm_recipe_tags"
    ```
-3. 匯入本專案 `styles/` 資料夾中的 18 個 `.dtstyle` 樣式檔：在燈箱右側展開「**樣式（styles）**」面板，按「**匯入（import）**」後全選匯入，樣式會出現在 `Fujifilm Recipe Tags` 群組下。
+3. 匯入解壓縮後 `styles/` 資料夾中的 18 個 `.dtstyle` 樣式檔：在燈箱右側展開「**樣式（styles）**」面板，按「**匯入（import）**」後全選匯入，樣式會出現在 `Fujifilm Recipe Tags` 群組下。
 4. 重新啟動 **darktable**，即可在「燈箱（Lighttable）」右側面板看到 **Fujifilm 參數標籤** 模組，樣式套用在上、標注在下。
 
 ### 🕹️  使用方式
