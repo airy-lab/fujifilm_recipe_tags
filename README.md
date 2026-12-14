@@ -59,7 +59,7 @@ Tagging works on **`.RAF`**, **`.JPG` / `.JPEG`** and **`.HEIF` / `.HEIC` / `.HI
 
 The parameters are grouped into Color, Tone and Detail, collapsed by default. Click the `›` on the right of a group row to expand it; the group row shows how many parameters are selected.
 
-![Control Panel (expanded)](images/panel_expanded_en.png)
+<img src="images/panel_expanded_en.png" alt="Control Panel (expanded)" width="200">
 
 ![Tagging Result](images/tags_result_en.png)
 
@@ -174,7 +174,7 @@ This project is licensed under the [MIT License](LICENSE). The film simulation s
 
 參數分色彩／色調／細節三組，預設收起，點右側 `›` 展開，母框顯示已勾選數量。
 
-![控制面板（展開）](images/panel_expanded_zh.png)
+<img src="images/panel_expanded_zh.png" alt="控制面板（展開）" width="200">
 
 ![標籤成果](images/tags_result_zh.png)
 
