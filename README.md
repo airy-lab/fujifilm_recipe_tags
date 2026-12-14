@@ -59,9 +59,10 @@ Tagging works on **`.RAF`**, **`.JPG` / `.JPEG`** and **`.HEIF` / `.HEIC` / `.HI
 
 The parameters are grouped into Color, Tone and Detail, collapsed by default. Click the `›` on the right of a group row to expand it; the group row shows how many parameters are selected.
 
-<img src="images/panel_expanded_en.png" alt="Control Panel (expanded)" width="200">
-
-![Tagging Result](images/tags_result_en.png)
+<p align="center">
+  <img src="images/panel_expanded_en.png" alt="Control Panel (expanded)" height="400">
+  <img src="images/tags_result_en.png" alt="Tagging Result" height="400">
+</p>
 
 ### 📋  Requirements
 - **darktable** 4.0 or newer (Lua API `7.0.0`+) for tagging. The film simulation styles rely on AgX and need **darktable 5.4 or newer**. Importing HEIF/HEIC requires a darktable build with `libheif`.
@@ -174,9 +175,10 @@ This project is licensed under the [MIT License](LICENSE). The film simulation s
 
 參數分色彩／色調／細節三組，預設收起，點右側 `›` 展開，母框顯示已勾選數量。
 
-<img src="images/panel_expanded_zh.png" alt="控制面板（展開）" width="200">
-
-![標籤成果](images/tags_result_zh.png)
+<p align="center">
+  <img src="images/panel_expanded_zh.png" alt="控制面板（展開）" height="400">
+  <img src="images/tags_result_zh.png" alt="標籤成果" height="400">
+</p>
 
 ### 📋  前置需求
 - **darktable** 4.0 以上（Lua API `7.0.0`+）即可標注；軟片模擬樣式依賴 AgX，需 **darktable 5.4 以上**。若要匯入 HEIF/HEIC，需使用支援 `libheif` 的版本。
