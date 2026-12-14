@@ -7,7 +7,7 @@
 <a name="english"></a>
 ## English
 
-A Lua script for **darktable** (`v1.3.1`) that reads the recipe settings stored inside Fujifilm photos and does two things with them:
+A Lua script for **darktable** (`v1.3.2`) that reads the recipe settings stored inside Fujifilm photos and does two things with them:
 
 1. **🎨  Auto-apply film simulation styles** — match each RAF file's `[01]` Film Simulation and apply the corresponding darktable style, manually or automatically on import.
 2. **🏷️  Tag recipe parameters** — turn the 15 recipe settings into clean, numbered tags, for example `Fuji | [01] Classic Chrome`, so you can search, filter and compare recipes inside darktable.
@@ -54,8 +54,12 @@ Tagging works on **`.RAF`**, **`.JPG` / `.JPEG`** and **`.HEIF` / `.HEIC` / `.HI
 - **Tag exactly what you choose**: the panel checkboxes decide what gets tagged — manual tagging, the shortcut, and auto-tag on import alike. Group boxes toggle a whole section.
 - **Always up to date**: re-tagging replaces outdated tags of the same number and removes ones that no longer apply.
 - **Batch and automatic**: tag many photos at once, or turn on **Auto-tag on import** (off by default) to tag new Fujifilm photos after each import finishes.
-- **Safe one-click cleanup**: **🗑️  Clear** only touches Fujifilm photos and only tags written by this script — tags you created yourself are left alone.
+- **One-click cleanup**: **🗑️  Clear** only touches Fujifilm photos — tags you created yourself are left alone. It identifies its tags by matching the text prefix `Fuji | [number] parameter name: ` (for example `Fuji | [01] Film Simulation: `), so do not create tags in the same format yourself, or they will be cleared too.
 - **4 languages**: English, Traditional Chinese, Simplified Chinese and Japanese, with an `Auto` mode that follows darktable's language.
+
+The parameters are grouped into Color, Tone and Detail, collapsed by default. Click the `›` on the right of a group row to expand it; the group row shows how many parameters are selected.
+
+![Control Panel (expanded)](images/panel_expanded_en.png)
 
 ![Tagging Result](images/tags_result_en.png)
 
@@ -64,7 +68,7 @@ Tagging works on **`.RAF`**, **`.JPG` / `.JPEG`** and **`.HEIF` / `.HEIC` / `.HI
 - **ExifTool**, installed **before** starting darktable and available in your `PATH` or a common install location (macOS Homebrew / system paths, Linux `/usr/bin` or `/usr/local/bin`, common Windows `exiftool.exe` folders). If ExifTool cannot be found, the script will not load.
 
 ### 🚀  Installation
-1. Download `fujifilm_recipe_tags.lua` (`v1.3.1`) and place it into your darktable Lua `contrib` folder:
+1. Download `fujifilm_recipe_tags.lua` (`v1.3.2`) and place it into your darktable Lua `contrib` folder:
    - **Windows**: `%LOCALAPPDATA%\darktable\lua\contrib\`
    - **macOS**: `~/.config/darktable/lua/contrib/`
    - **Linux**: `~/.config/darktable/lua/contrib/`
@@ -78,7 +82,7 @@ Tagging works on **`.RAF`**, **`.JPG` / `.JPEG`** and **`.HEIF` / `.HEIC` / `.HI
 ### 🕹️  Usage
 1. **Styles**: select RAF files and click **🎨  Apply Film Simulation Style** — do this before other editing. Or enable **Auto-apply style on import (RAF only)**.
 2. **Tagging**: select photos, tick the parameters you want, and click **🏷️  Tag** (a shortcut can be bound: *Fujifilm Recipe Tags: Tag Selected*). Or enable **Auto-tag on import**.
-3. Use **🗑️  Clear** to remove this script's tags from the selected Fujifilm photos. You can always tag them again afterwards.
+3. Use **🗑️  Clear** to remove the tags. You can always tag them again afterwards.
 4. Every action ends with a short summary, for example `Selected 15 | Fujifilm RAF 12 (Applied 12 | Unapplied 0)`.
 
 ### 🎛️  Supported Parameters
@@ -108,7 +112,7 @@ Notes:
 - Monochrome looks appear in `[01]`, e.g. `Fuji | [01] Acros Red Filter`, and `[02]` is skipped.
 
 ### ⬆️  Upgrading from v1.1.x
-Version 1.2.0 reorganized the parameters from 17 to 15 and renumbered them, so old tags can have a different meaning under the same number. After updating, select your photos, click **🗑️  Clear**, then tag them again.
+Version 1.2.0 reorganized the parameters from 17 to 15 and renumbered them, so old tags can have a different meaning under the same number. After updating, select your photos, click **🗑️  Clear**, then tag them again. Clearing also covers the old v1.1.x tags (including the removed [16] and [17]).
 
 ### 📄  License
 This project is licensed under the [MIT License](LICENSE). The film simulation styles are from [jssfr's dtsolve](https://jssfr.de/dtsolve/) Fujifilm pack v1.1, released under CC0 1.0; see `styles/NOTICE.md` for the name mapping.
@@ -118,7 +122,7 @@ This project is licensed under the [MIT License](LICENSE). The film simulation s
 <a name="繁體中文"></a>
 ## 繁體中文
 
-這是一個為 **darktable**（`v1.3.1`）開發的 Lua 擴充腳本，會讀取富士（Fujifilm）照片裡記錄的機身配方參數，並做兩件事：
+這是一個為 **darktable**（`v1.3.2`）開發的 Lua 擴充腳本，會讀取富士（Fujifilm）照片裡記錄的機身配方參數，並做兩件事：
 
 1. **🎨  自動套用軟片模擬樣式** — 依每張 RAF 的 `[01]` 軟片模擬，自動套用對應的 darktable 樣式；可手動套用，也可匯入時自動套用。
 2. **🏷️  標注配方參數** — 把 15 項配方設定轉成整齊、有編號的標籤，例如 `Fuji | [01] Classic Chrome`，讓你直接在 darktable 裡搜尋、篩選與比較配方。
@@ -165,8 +169,12 @@ This project is licensed under the [MIT License](LICENSE). The film simulation s
 - **勾選什麼就標注什麼**：手動標注、快捷鍵、匯入自動標注，全部依照面板上的勾選項目；群組母框可整組切換。
 - **標籤隨時保持最新**：重新標注時，同編號的舊標籤會被取代，已不適用的也會一併移除。
 - **批次與自動**：一次標注多張照片，或開啟「**匯入新照片時自動標注**」（預設關閉），整批匯入結束後自動標注。
-- **安全的一鍵清除**：「**🗑️  清除**」只處理富士照片，也只刪除本腳本寫入的標籤；你自己建立的標籤不會被刪。
+- **一鍵清除**：「**🗑️  清除**」只處理富士照片，你自己建立的標籤不會被刪。判別方式是比對標籤文字開頭是否為 `Fuji | [編號] 參數名稱: `（例如 `Fuji | [01] 軟片模擬: `），所以請勿自行建立相同格式的標籤，否則會被清除。
 - **四國語系**：繁體中文、简体中文、日本語、English，並可用 `Auto` 自動跟隨 darktable 介面語言。
+
+參數分色彩／色調／細節三組，預設收起，點右側 `›` 展開，母框顯示已勾選數量。
+
+![控制面板（展開）](images/panel_expanded_zh.png)
 
 ![標籤成果](images/tags_result_zh.png)
 
@@ -175,7 +183,7 @@ This project is licensed under the [MIT License](LICENSE). The film simulation s
 - **ExifTool**：請在啟動 darktable **之前**安裝好，並確保能在 `PATH` 或常見安裝路徑找到（macOS Homebrew／系統路徑、Linux `/usr/bin` 或 `/usr/local/bin`、Windows 常見的 `exiftool.exe` 資料夾）。找不到 ExifTool 時，腳本無法載入。
 
 ### 🚀  安裝步驟
-1. 下載 `fujifilm_recipe_tags.lua`（`v1.3.1`），放入 darktable 設定資料夾中的 `lua/contrib/` 目錄：
+1. 下載 `fujifilm_recipe_tags.lua`（`v1.3.2`），放入 darktable 設定資料夾中的 `lua/contrib/` 目錄：
    - **Windows**：`%LOCALAPPDATA%\darktable\lua\contrib\`
    - **macOS**：`~/.config/darktable/lua/contrib/`
    - **Linux**：`~/.config/darktable/lua/contrib/`
@@ -189,7 +197,7 @@ This project is licensed under the [MIT License](LICENSE). The film simulation s
 ### 🕹️  使用方式
 1. **樣式**：選取 RAF，按「**🎨  套用軟片模擬樣式**」——請在其他編輯之前先套；或開啟「**匯入新照片時自動套用樣式（僅 RAF）**」。
 2. **標注**：選取照片，勾選想標注的參數，按「**🏷️  標注**」（也可綁定快捷鍵：*Fujifilm 參數標籤：執行標注*）；或開啟「**匯入新照片時自動標注**」。
-3. 用「**🗑️  清除**」移除選取的富士照片上由本腳本寫入的標籤；之後隨時可以重新標注。
+3. 用「**🗑️  清除**」移除標籤；之後隨時可以重新標注。
 4. 每次操作後都會顯示簡短摘要，例如 `選取 15 張｜富士RAF 12 張（已套用 12 張｜未套用 0 張）`。
 
 ### 🎛️  支援的參數列表
@@ -219,7 +227,7 @@ This project is licensed under the [MIT License](LICENSE). The film simulation s
 - 黑白類模式會出現在 `[01]`，例如 `Fuji | [01] Acros Red Filter`，此時 `[02]` 不標注。
 
 ### ⬆️  從 v1.1.x 升級
-v1.2.0 把參數由 17 項整理為 15 項並重新編號，舊標籤在同一個編號下的意義可能已經不同。更新後請先選取照片，按「**🗑️  清除**」，再重新標注。
+v1.2.0 把參數由 17 項整理為 15 項並重新編號，舊標籤在同一個編號下的意義可能已經不同。更新後請先選取照片，按「**🗑️  清除**」，再重新標注。清除範圍包含 v1.1.x 的舊標籤（含已移除的 [16]、[17]）。
 
 ### 📄  授權條款
 本專案採用 [MIT License](LICENSE) 授權釋出。軟片模擬樣式來自 [jssfr 的 dtsolve](https://jssfr.de/dtsolve/) 富士樣式包 v1.1，以 CC0 1.0 釋出；名稱對照見 `styles/NOTICE.md`。

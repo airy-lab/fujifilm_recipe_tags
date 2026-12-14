@@ -1,6 +1,6 @@
 --[[
   fujifilm_recipe_tags.lua
-  Version: 1.3.1
+  Version: 1.3.2
   Author:  Airy-Lab (https://github.com/airy-lab)
   License: MIT
 
@@ -29,6 +29,12 @@
   Requirements:
 - darktable (Lua API 7.0.0+)
 - ExifTool installed and available in PATH or common installation paths
+]]
+
+--[[
+  auto-apply matching film simulation styles to RAF files and tag
+  Fujifilm recipe parameters.
+  *requires ExifTool
 ]]
 
 local dt = require "darktable"
@@ -97,7 +103,7 @@ local I18N = {
         grp_tone = "色調", grp_tone_tip = "勾選或取消全部 [07]～[10] 動態範圍與明暗部色調",
         grp_detail = "細節", grp_detail_tip = "勾選或取消全部 [11]～[15] 銳利度、降噪、顆粒與清晰度",
         tag_sec = "🏷️  標注",
-        run = "🏷️  標注", run_tip = "針對目前在燈箱選取的所有照片執行參數標注",
+        run = "\194\160🏷️  標注\194\160", run_tip = "針對目前在燈箱選取的所有照片執行參數標注",
         clr = "🗑️  清除", clr_tip = "移除選取照片上所有由本腳本建立的 Fuji 標籤",
         sc = "Fujifilm 參數標籤：執行標注", no_sel = "請先在燈箱選取至少一張富士照片（RAF / JPG / HEIF）",
         running = "正在寫入 %d 張照片的富士參數標籤...",
@@ -132,7 +138,7 @@ local I18N = {
         grp_tone = "色调", grp_tone_tip = "勾选或取消全部 [07]～[10] 动态范围与明暗部色调",
         grp_detail = "细节", grp_detail_tip = "勾选或取消全部 [11]～[15] 锐度、降噪、颗粒与清晰度",
         tag_sec = "🏷️  标注",
-        run = "🏷️  标注", run_tip = "针对当前在灯箱中选中的所有照片执行参数标注",
+        run = "\194\160🏷️  标注\194\160", run_tip = "针对当前在灯箱中选中的所有照片执行参数标注",
         clr = "🗑️  清除", clr_tip = "移除选中照片上所有由本脚本创建的 Fuji 标签",
         sc = "Fujifilm 参数标签：执行标注", no_sel = "请先在灯箱中选中至少一张富士照片（RAF / JPG / HEIF）",
         running = "正在写入 %d 张照片的富士参数标签...",
@@ -162,13 +168,13 @@ local I18N = {
         skip_def_tip = "カラー0、カラークローム Off、WBシフト R0 B0、DR100、ハイライト/シャドウ 0、シャープネス0、NR 0、グレイン Off、明瞭度0、または値なしをスキップし、変更された項目のみ書き込みます",
         short_tag = "タグに短い名称を使用",
         short_tag_tip = "オン：短い名称で書き込み（例 Fuji | [08] Hトーン: +1）／オフ：正式名称で書き込み（例 Fuji | [08] ハイライトトーン: +1）。再タグ付け時は同番号の旧タグが置き換えられ、両方が併存することはありません",
-        all = "すべて選択", none = "すべて解除",
+        all = "すべて選択", none = "\194\160すべて解除\194\160",
         grp_color = "カラー", grp_color_tip = "[01]～[06] カラー項目を一括切替",
         grp_tone = "トーン", grp_tone_tip = "[07]～[10] ダイナミックレンジ・ハイライト・シャドウ・Dレンジ優先を一括切替",
         grp_detail = "ディテール", grp_detail_tip = "[11]～[15] シャープネス・NR・グレイン・明瞭度を一括切替",
         tag_sec = "🏷️  タグ付け",
         run = "🏷️  タグ付け", run_tip = "選択中のすべての写真にパラメータタグを書き込みます",
-        clr = "🗑️  削除", clr_tip = "選択中の写真から Fuji タグをすべて削除します",
+        clr = "\227\128\128🗑️  削除\227\128\128", clr_tip = "選択中の写真から Fuji タグをすべて削除します",
         sc = "Fujifilm レシピタグ：タグを付与", no_sel = "富士フイルムの写真（RAF / JPG / HEIF）を1枚以上選択してください",
         running = "%d 枚の写真に富士フイルム設定タグを書き込み中...",
         clr_no = "タグを削除する写真をライトテーブルで選択してください",
@@ -197,12 +203,12 @@ local I18N = {
         skip_def_tip = "Skip defaults (Color 0, Chrome Off, WB Shift R0 B0, DR100, Highlight/Shadow 0, Sharpness 0, NR 0, Grain Off, Clarity 0, or no value) and tag only changed settings",
         short_tag = "Use short names in tags",
         short_tag_tip = "On: write short names (e.g. Fuji | [08] H Tone: +1). Off: write full names (e.g. Fuji | [08] Highlight Tone: +1). Re-tagging replaces the old tag with the same number, so both never coexist",
-        all = "\194\160\194\160Select All\194\160\194\160", none = "Select None",  -- NBSP-padded (plain spaces get trimmed) so both buttons are the same width
+        all = "\194\160\194\160\194\160\194\160Select All\194\160\194\160\194\160\194\160", none = "Select None",  -- NBSP-padded (plain spaces get trimmed) so both buttons are the same width
         grp_color = "Color", grp_color_tip = "Toggle all [01]-[06] Color parameters",
         grp_tone = "Tone", grp_tone_tip = "Toggle all [07]-[10] Dynamic Range, Highlight, Shadow & D Range Priority",
         grp_detail = "Detail", grp_detail_tip = "Toggle all [11]-[15] Sharpness, NR, Grain & Clarity",
         tag_sec = "🏷️  Tagging",
-        run = "🏷️  Tag", run_tip = "Apply recipe tags to currently selected images",
+        run = "\194\160\194\160🏷️  Tag\194\160\194\160", run_tip = "Apply recipe tags to currently selected images",
         clr = "🗑️  Clear", clr_tip = "Remove all Fuji recipe tags from selected images",
         sc = "Fujifilm Recipe Tags: Tag Selected", no_sel = "Please select at least one Fujifilm image (RAF / JPG / HEIF)",
         running = "Tagging %d Fujifilm image(s)...",
@@ -1084,7 +1090,37 @@ local T_INIT = I18N[INIT_LANG] or I18N.en_US
 
 local manual_checkboxes = {}
 local manual_group_checkboxes = {}
+local group_toggle_btns = {}
+local group_expanded = {}
 local updating_ui = false
+
+-- Group parent label shows the checked count, e.g. 色彩（6/6）; the toggle
+-- button next to it collapses/expands the group's parameter checkboxes.
+local function refresh_group_labels()
+    local lang = get_active_lang()
+    local T = I18N[lang] or I18N.en_US
+    for _, g in ipairs(GROUPS) do
+        local parent_cb = manual_group_checkboxes[g.id]
+        if parent_cb then
+            local items = group_items[g.id] or {}
+            local on = 0
+            for _, item in ipairs(items) do
+                local cb = manual_checkboxes[item.id]
+                if cb and cb.value then on = on + 1 end
+            end
+            if lang == "en_US" then
+                parent_cb.label = string.format("%s (%d/%d)", T[g.i18n_lbl], on, #items)
+            else
+                parent_cb.label = string.format("%s（%d/%d）", T[g.i18n_lbl], on, #items)
+            end
+            parent_cb.tooltip = T[g.i18n_tip]
+        end
+        local toggle = group_toggle_btns[g.id]
+        if toggle then
+            toggle.label = group_expanded[g.id] and "⌄" or "›"
+        end
+    end
+end
 
 local lang_combo, auto_imp_cb, skip_def_cb, short_cb, all_btn, none_btn, tag_sec_lbl, run_btn, clr_btn
 local style_sec_lbl, style_status_lbl, style_recheck_btn, style_reset_cb, style_import_cb, style_apply_btn
@@ -1110,6 +1146,7 @@ local function sync_all_manual_parents()
         end
     end
     updating_ui = false
+    refresh_group_labels()
 end
 
 local function set_manual_group_children(grp_id, val)
@@ -1125,6 +1162,7 @@ local function set_manual_group_children(grp_id, val)
         manual_group_checkboxes[grp_id].value = val
     end
     updating_ui = false
+    refresh_group_labels()
 end
 
 local function set_all_manual_params(val)
@@ -1142,6 +1180,7 @@ local function set_all_manual_params(val)
         end
     end
     updating_ui = false
+    refresh_group_labels()
 end
 
 local function refresh_ui_language()
@@ -1174,13 +1213,7 @@ local function refresh_ui_language()
     style_apply_btn.tooltip  = T.style_apply_tip
     refresh_style_status_label()
 
-    for _, g in ipairs(GROUPS) do
-        local gcb = manual_group_checkboxes[g.id]
-        if gcb then
-            gcb.label = T[g.i18n_lbl]
-            gcb.tooltip = T[g.i18n_tip]
-        end
-    end
+    refresh_group_labels()
 
     for _, p in ipairs(PARAMS) do
         manual_checkboxes[p.id].label = format_tree_label(p, lang)
@@ -1266,7 +1299,29 @@ for _, g in ipairs(GROUPS) do
         end
     }
     manual_group_checkboxes[g.id] = parent_cb
-    table.insert(group_widgets, parent_cb)
+    group_expanded[g.id] = read_bool_pref("group_expanded_" .. g.id, false)
+    local toggle_btn = dt.new_widget("button") {
+        label = group_expanded[g.id] and "⌄" or "›",
+        clicked_callback = function()
+            group_expanded[g.id] = not group_expanded[g.id]
+            dt.preferences.write(MODULE_NAME, "group_expanded_" .. g.id, "bool", group_expanded[g.id])
+            for _, item in ipairs(group_items[g.id]) do
+                manual_checkboxes[item.id].visible = group_expanded[g.id]
+            end
+            refresh_group_labels()
+        end
+    }
+    group_toggle_btns[g.id] = toggle_btn
+    -- Spacer dilution: box expand/fill apply to every cell equally and there is
+    -- no per-widget width, so empty spacer labels absorb most of the extra
+    -- width. The toggle stays near its natural (near-square) width, equal
+    -- across groups and flush with the right edge.
+    local row_items = { orientation = "horizontal", parent_cb }
+    for _ = 1, 24 do
+        table.insert(row_items, dt.new_widget("label") { label = "" })
+    end
+    table.insert(row_items, toggle_btn)
+    table.insert(group_widgets, dt.new_widget("box")(row_items))
 
     for _, p in ipairs(group_items[g.id]) do
         local cb = dt.new_widget("check_button") {
@@ -1279,6 +1334,7 @@ for _, g in ipairs(GROUPS) do
                 end
             end
         }
+        cb.visible = group_expanded[g.id]
         manual_checkboxes[p.id] = cb
         table.insert(group_widgets, cb)
     end
@@ -1332,6 +1388,7 @@ local box_items = {
     dt.new_widget("separator") {},
     style_import_cb,
     style_reset_cb,
+    dt.new_widget("label") { label = " " },
     style_apply_btn,
     dt.new_widget("label") { label = " " },
     dt.new_widget("separator") {},
@@ -1345,6 +1402,7 @@ local box_items = {
 for _, w in ipairs(group_widgets) do
     table.insert(box_items, w)
 end
+table.insert(box_items, dt.new_widget("label") { label = " " })
 table.insert(box_items, dt.new_widget("separator") {})
 table.insert(box_items, dt.new_widget("box") { orientation = "horizontal", run_btn, clr_btn })
 
@@ -1399,5 +1457,10 @@ return {
         dt.gui.libs[MODULE_NAME].visible = false
     end,
     destroy_method = "hide",
-    restart = function() dt.gui.libs[MODULE_NAME].visible = true end
+    restart = function() dt.gui.libs[MODULE_NAME].visible = true end,
+    metadata = {
+        name = "Fujifilm Recipe Tags",
+        purpose = "Auto-apply matching film simulation styles to RAF files and tag Fujifilm recipe parameters. Requires ExifTool.",
+        author = "Airy-Lab"
+    }
 }
