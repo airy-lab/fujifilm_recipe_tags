@@ -1,16 +1,15 @@
 --[[
   fujifilm_recipe_tags.lua
-  Version: 1.2.0
+  Version: 1.3.0
   Author:  Airy-Lab (https://github.com/airy-lab)
   License: MIT
 
   Description:
   Reads Fujifilm (.RAF, .JPG/.JPEG, .HEIF/.HEIC/.HIF) MakerNotes via ExifTool
-  and writes structured, workflow-ordered recipe tags (e.g., "Fuji | [01] Film Simulation: Classic Chrome")
-  in darktable. Supports zh_TW, zh_CN, ja_JP, en_US with automatic UI language detection,
-  bidirectional tree-style group checkboxes (Color / Tone / Detail),
-  automatic replacement of same-[XX] tags from other languages when tagging,
-  dedicated manual tree checkboxes, batch ExifTool (-j) reading, and a Skip Default Values option.
+  and writes structured recipe tags ([01]-[15]) in darktable, and applies
+  darktable styles matching the [01] Film Simulation. Supports zh_TW, zh_CN,
+  ja_JP, en_US with automatic UI language detection, optional auto-tag and
+  auto-apply-style on import, and a Skip Default Values option.
 
   Tag order (v1.2.0):
     Color : [01] Film Simulation  [02] Color  [03] Color Chrome Effect  [04] Color Chrome FX Blue
@@ -97,15 +96,29 @@ local I18N = {
         grp_color = "色彩", grp_color_tip = "勾選或取消全部 [01]～[06] 色彩參數",
         grp_tone = "色調", grp_tone_tip = "勾選或取消全部 [07]～[10] 動態範圍與明暗部色調",
         grp_detail = "細節", grp_detail_tip = "勾選或取消全部 [11]～[15] 銳利度、降噪、顆粒與清晰度",
-        sec = "勾選要標注的參數",
-        run = "▶ 為選取的照片加上標籤", run_tip = "針對目前在燈箱選取的所有照片執行參數標注",
-        clr = "✖ 清除選取照片的 Fuji 標籤", clr_tip = "移除選取照片上所有由本腳本建立的 Fuji 標籤",
+        tag_sec = "🏷️  標注",
+        run = "🏷️  標注", run_tip = "針對目前在燈箱選取的所有照片執行參數標注",
+        clr = "🗑️  清除", clr_tip = "移除選取照片上所有由本腳本建立的 Fuji 標籤",
         sc = "Fujifilm 參數標籤：執行標注", no_sel = "請先在燈箱選取至少一張富士照片（RAF / JPG / HEIF）",
         running = "正在寫入 %d 張照片的富士參數標籤...",
         clr_no = "請先在燈箱選取要清除標籤的照片",
         msg_tag = "選取 %d 張｜富士 %d 張（已標注 %d 張｜未標注 %d 張）",
         msg_clear = "選取 %d 張｜富士 %d 張（已清除 %d 張｜無標籤 %d 張）",
         msg_import = "自動匯入 %d 張｜富士 %d 張（已標注 %d 張｜未標注 %d 張）",
+        style_sec = "🎨  樣式套用",
+        style_status_ok = "樣式：%d/%d 已安裝 ✔",
+        style_status_missing = "樣式：%d/%d 已安裝（缺少 %d 款，詳見下方提示）",
+        style_status_err = "樣式：無法讀取（請回報終端機錯誤訊息）",
+        style_recheck = "🔄  重新檢查",
+        style_recheck_tip = "重新掃描是否已安裝「Fujifilm Recipe Tags」樣式群組",
+        style_reset_cb = "套用前先清除編輯歷史",
+        style_reset_tip = "開啟：套用樣式前先清除照片目前所有編輯（曝光、裁切、白平衡等），且無法復原，再套用樣式。關閉（預設）：樣式會疊加在現有編輯之後，並覆蓋 AgX、Primaries、Color Contrast、Color Balance RGB 等模組的設定，同時關閉 Filmic RGB／Sigmoid／Base Curve",
+        style_import_cb = "匯入新照片時自動套用樣式",
+        style_import_tip = "勾選後，匯入富士照片時會依 [01] 軟片模擬自動套用對應樣式；行為與覆蓋範圍同「套用前先清除編輯歷史」的說明。新匯入的照片通常沒有編輯，清除歷史的影響較小",
+        style_apply_btn = "🎨  套用軟片模擬樣式",
+        style_apply_tip = "依選取照片的 [01] 軟片模擬，套用「Fujifilm Recipe Tags」樣式；會覆蓋 AgX、Primaries、Color Contrast、Color Balance RGB 等模組設定，並關閉 Filmic RGB／Sigmoid／Base Curve。沒有對應樣式（如 Nostalgic Negative、Forte Chrome、B&W Sepia）的照片會略過",
+        msg_style = "選取 %d 張｜富士 %d 張（已套用 %d 張｜未套用 %d 張）",
+        msg_style_import = "自動匯入 %d 張｜富士 %d 張（已套用 %d 張｜未套用 %d 張）",
     },
     zh_CN = {
         title = "Fujifilm 参数标签", lang_lbl = "语言 / Language", lang_tip = "选择界面与标签语言（Auto 自动跟随 darktable 语系）",
@@ -118,15 +131,29 @@ local I18N = {
         grp_color = "色彩", grp_color_tip = "勾选或取消全部 [01]～[06] 色彩参数",
         grp_tone = "色调", grp_tone_tip = "勾选或取消全部 [07]～[10] 动态范围与明暗部色调",
         grp_detail = "细节", grp_detail_tip = "勾选或取消全部 [11]～[15] 锐度、降噪、颗粒与清晰度",
-        sec = "勾选要标注的参数",
-        run = "▶ 为选中的照片添加标签", run_tip = "针对当前在灯箱中选中的所有照片执行参数标注",
-        clr = "✖ 清除选中照片的 Fuji 标签", clr_tip = "移除选中照片上所有由本脚本创建的 Fuji 标签",
+        tag_sec = "🏷️  标注",
+        run = "🏷️  标注", run_tip = "针对当前在灯箱中选中的所有照片执行参数标注",
+        clr = "🗑️  清除", clr_tip = "移除选中照片上所有由本脚本创建的 Fuji 标签",
         sc = "Fujifilm 参数标签：执行标注", no_sel = "请先在灯箱中选中至少一张富士照片（RAF / JPG / HEIF）",
         running = "正在写入 %d 张照片的富士参数标签...",
         clr_no = "请先在灯箱中选中要清除标签的照片",
         msg_tag = "选中 %d 张｜富士 %d 张（已标注 %d 张｜未标注 %d 张）",
         msg_clear = "选中 %d 张｜富士 %d 张（已清除 %d 张｜无标签 %d 张）",
         msg_import = "自动导入 %d 张｜富士 %d 张（已标注 %d 张｜未标注 %d 张）",
+        style_sec = "🎨  样式套用",
+        style_status_ok = "样式：%d/%d 已安装 ✔",
+        style_status_missing = "样式：%d/%d 已安装（缺少 %d 款，详见下方提示）",
+        style_status_err = "样式：无法读取（请回报终端机错误信息）",
+        style_recheck = "🔄  重新检测",
+        style_recheck_tip = "重新扫描是否已安装「Fujifilm Recipe Tags」样式群组",
+        style_reset_cb = "套用前先清除编辑历史",
+        style_reset_tip = "开启：套用样式前先清除照片目前所有编辑（曝光、裁剪、白平衡等），且无法还原，再套用样式。关闭（默认）：样式会叠加在现有编辑之后，并覆盖 AgX、Primaries、Color Contrast、Color Balance RGB 等模块的设置，同时关闭 Filmic RGB／Sigmoid／Base Curve",
+        style_import_cb = "导入新照片时自动套用样式",
+        style_import_tip = "勾选后，导入富士照片时会依 [01] 胶片模拟自动套用对应样式；行为与覆盖范围同「套用前先清除编辑历史」的说明。新导入的照片通常没有编辑，清除历史的影响较小",
+        style_apply_btn = "🎨  套用胶片模拟样式",
+        style_apply_tip = "依选中照片的 [01] 胶片模拟，套用「Fujifilm Recipe Tags」样式；会覆盖 AgX、Primaries、Color Contrast、Color Balance RGB 等模块设置，并关闭 Filmic RGB／Sigmoid／Base Curve。没有对应样式（如 Nostalgic Negative、Forte Chrome、B&W Sepia）的照片会跳过",
+        msg_style = "选中 %d 张｜富士 %d 张（已套用 %d 张｜未套用 %d 张）",
+        msg_style_import = "自动导入 %d 张｜富士 %d 张（已套用 %d 张｜未套用 %d 张）",
     },
     ja_JP = {
         title = "Fujifilm レシピタグ", lang_lbl = "言語 / Language", lang_tip = "UIとタグの言語を選択（Auto は darktable に追従）",
@@ -139,15 +166,29 @@ local I18N = {
         grp_color = "カラー", grp_color_tip = "[01]～[06] カラー項目を一括切替",
         grp_tone = "トーン", grp_tone_tip = "[07]～[10] ダイナミックレンジ・ハイライト・シャドウ・Dレンジ優先を一括切替",
         grp_detail = "ディテール", grp_detail_tip = "[11]～[15] シャープネス・NR・グレイン・明瞭度を一括切替",
-        sec = "タグ付けする項目を選択",
-        run = "▶ 選択した写真にタグを付与", run_tip = "選択中のすべての写真にパラメータタグを書き込みます",
-        clr = "✖ 選択写真の Fuji タグを削除", clr_tip = "選択中の写真から Fuji タグをすべて削除します",
+        tag_sec = "🏷️  タグ付け",
+        run = "🏷️  タグ付け", run_tip = "選択中のすべての写真にパラメータタグを書き込みます",
+        clr = "🗑️  削除", clr_tip = "選択中の写真から Fuji タグをすべて削除します",
         sc = "Fujifilm レシピタグ：タグを付与", no_sel = "富士フイルムの写真（RAF / JPG / HEIF）を1枚以上選択してください",
         running = "%d 枚の写真に富士フイルム設定タグを書き込み中...",
         clr_no = "タグを削除する写真をライトテーブルで選択してください",
         msg_tag = "選択 %d 枚｜富士フイルム %d 枚（タグ付け %d 枚｜未タグ付け %d 枚）",
         msg_clear = "選択 %d 枚｜富士フイルム %d 枚（クリア %d 枚｜タグなし %d 枚）",
         msg_import = "自動インポート %d 枚｜富士フイルム %d 枚（タグ付け %d 枚｜未タグ付け %d 枚）",
+        style_sec = "🎨  スタイル適用",
+        style_status_ok = "スタイル：%d/%d インストール済み ✔",
+        style_status_missing = "スタイル：%d/%d インストール済み（%d 件不足、下記参照）",
+        style_status_err = "スタイル：読み取り失敗（ターミナルのエラーをご報告ください）",
+        style_recheck = "🔄  再検出",
+        style_recheck_tip = "「Fujifilm Recipe Tags」スタイルグループがインストールされているか再スキャンします",
+        style_reset_cb = "適用前に編集履歴をクリア",
+        style_reset_tip = "オン：スタイル適用前に現在の編集（露出・切り抜き・ホワイトバランスなど）をすべて消去します（元に戻せません）。オフ（既定）：スタイルは既存の編集の後に追加され、AgX・Primaries・Color Contrast・Color Balance RGB 等のモジュール設定を上書きし、Filmic RGB／Sigmoid／Base Curve を無効化します",
+        style_import_cb = "インポート時に自動でスタイルを適用",
+        style_import_tip = "オンにすると、富士フイルム画像のインポート時に [01] フィルムシミュレーションに応じたスタイルを自動適用します。上書き範囲は「適用前に編集履歴をクリア」と同じです。新規インポート画像は通常未編集のため影響は小さくなります",
+        style_apply_btn = "🎨  フィルムシミュレーションのスタイルを適用",
+        style_apply_tip = "選択写真の [01] フィルムシミュレーションに応じて「Fujifilm Recipe Tags」スタイルを適用します。AgX・Primaries・Color Contrast・Color Balance RGB 等を上書きし、Filmic RGB／Sigmoid／Base Curve を無効化します。対応スタイルのない設定（Nostalgic Negative、Forte Chrome、B&W Sepia 等）はスキップされます",
+        msg_style = "選択 %d 枚｜富士フイルム %d 枚（適用 %d 枚｜未適用 %d 枚）",
+        msg_style_import = "自動インポート %d 枚｜富士フイルム %d 枚（適用 %d 枚｜未適用 %d 枚）",
     },
     en_US = {
         title = "Fujifilm Recipe Tags", lang_lbl = "Language", lang_tip = "Select UI & tag language (Auto follows darktable UI)",
@@ -156,19 +197,33 @@ local I18N = {
         skip_def_tip = "Skip defaults (Color 0, Chrome Off, WB Shift R0 B0, DR100, Highlight/Shadow 0, Sharpness 0, NR 0, Grain Off, Clarity 0, or no value) and tag only changed settings",
         short_tag = "Use short names in tags",
         short_tag_tip = "On: write short names (e.g. Fuji | [08] H Tone: +1). Off: write full names (e.g. Fuji | [08] Highlight Tone: +1). Re-tagging replaces the old tag with the same number, so both never coexist",
-        all = "Select All", none = "Select None",
+        all = "\194\160\194\160Select All\194\160\194\160", none = "Select None",  -- NBSP-padded (plain spaces get trimmed) so both buttons are the same width
         grp_color = "Color", grp_color_tip = "Toggle all [01]-[06] Color parameters",
         grp_tone = "Tone", grp_tone_tip = "Toggle all [07]-[10] Dynamic Range, Highlight, Shadow & D Range Priority",
         grp_detail = "Detail", grp_detail_tip = "Toggle all [11]-[15] Sharpness, NR, Grain & Clarity",
-        sec = "Parameters to Tag",
-        run = "▶ Tag Selected Images", run_tip = "Apply recipe tags to currently selected images",
-        clr = "✖ Clear Fuji Tags", clr_tip = "Remove all Fuji recipe tags from selected images",
+        tag_sec = "🏷️  Tagging",
+        run = "🏷️  Tag", run_tip = "Apply recipe tags to currently selected images",
+        clr = "🗑️  Clear", clr_tip = "Remove all Fuji recipe tags from selected images",
         sc = "Fujifilm Recipe Tags: Tag Selected", no_sel = "Please select at least one Fujifilm image (RAF / JPG / HEIF)",
         running = "Tagging %d Fujifilm image(s)...",
         clr_no = "Please select images to clear tags from",
         msg_tag = "Selected %d | Fujifilm %d (Tagged %d | Untagged %d)",
         msg_clear = "Selected %d | Fujifilm %d (Cleared %d | No tags %d)",
         msg_import = "Imported %d | Fujifilm %d (Tagged %d | Untagged %d)",
+        style_sec = "🎨  Apply Styles",
+        style_status_ok = "Styles: %d/%d installed ✔",
+        style_status_missing = "Styles: %d/%d installed (%d missing, see tooltip)",
+        style_status_err = "Styles: could not be read (please report the terminal error)",
+        style_recheck = "🔄  Re-check",
+        style_recheck_tip = "Rescan whether the \"Fujifilm Recipe Tags\" style group is installed",
+        style_reset_cb = "Reset edit history before applying",
+        style_reset_tip = "On: erases ALL current edits (exposure, crop, white balance, etc.) before applying the style, and this cannot be undone. Off (default): the style is layered on top of existing edits and overwrites the AgX, Primaries, Color Contrast and Color Balance RGB modules, and disables Filmic RGB / Sigmoid / Base Curve",
+        style_import_cb = "Auto-apply style on import",
+        style_import_tip = "When on, Fujifilm photos are matched to a style by [01] Film Simulation and the style is applied automatically on import. Overwrite behavior is the same as \"Reset edit history before applying\". Freshly imported photos are usually unedited, so resetting has little effect",
+        style_apply_btn = "🎨  Apply Film Simulation Style",
+        style_apply_tip = "Applies the matching \"Fujifilm Recipe Tags\" style based on each selected photo's [01] Film Simulation. Overwrites the AgX, Primaries, Color Contrast and Color Balance RGB modules, and disables Filmic RGB / Sigmoid / Base Curve. Photos with no matching style (Nostalgic Negative, Forte Chrome, B&W Sepia, etc.) are skipped",
+        msg_style = "Selected %d | Fujifilm %d (Applied %d | Unapplied %d)",
+        msg_style_import = "Imported %d | Fujifilm %d (Applied %d | Unapplied %d)",
     }
 }
 
@@ -776,6 +831,87 @@ local function apply_tag(image, p, val, use_short)
     dt.tags.attach(tagnum, image)
 end
 
+-- ===== v1.3.0: darktable style application ============================================
+-- Styles are expected under this group (see styles/NOTICE.md in the project for the pack
+-- and the name mapping from the original jssfr/dtsolve names).
+local STYLE_GROUP = "Fujifilm Recipe Tags"
+
+-- Leaf names expected under STYLE_GROUP, used for the install check.
+local EXPECTED_STYLE_LEAVES = {
+    "Provia", "Velvia", "Astia", "Classic Chrome", "Classic Negative",
+    "Eterna", "Eterna Bleach Bypass", "Pro Neg. Hi", "Pro Neg. Std", "Reala ACE",
+    "Acros", "Acros Red Filter", "Acros Yellow Filter", "Acros Green Filter",
+    "Monochrome", "Monochrome Red Filter", "Monochrome Yellow Filter", "Monochrome Green Filter",
+}
+
+-- leaf -> darktable style object, filled by refresh_style_cache()
+local style_cache = {}
+local style_cache_ok = false  -- false if darktable.styles could not be read at all (API mismatch)
+
+-- NOTE: darktable's Lua API for listing styles (iterating `dt.styles`, and each style's
+-- `.name`) is used here based on the Lua API docs, but has not been tested on an actual
+-- darktable installation. If this returns 0 styles even though they are installed, please
+-- tell me so the lookup can be fixed.
+local function refresh_style_cache()
+    style_cache = {}
+    local ok = pcall(function()
+        local prefix = STYLE_GROUP .. "|"
+        for _, st in ipairs(dt.styles) do
+            local name = st.name or ""
+            if name:sub(1, #prefix) == prefix then
+                style_cache[name:sub(#prefix + 1)] = st
+            end
+        end
+    end)
+    style_cache_ok = ok
+    local found, missing = 0, {}
+    for _, leaf in ipairs(EXPECTED_STYLE_LEAVES) do
+        if style_cache[leaf] then
+            found = found + 1
+        else
+            table.insert(missing, leaf)
+        end
+    end
+    return found, missing
+end
+
+-- Maps a [01] Film Simulation value (as produced by build_recipe_vals().film_mode) to a style
+-- leaf name. Matching is done on lower-cased substrings so it tolerates minor wording/casing
+-- differences between ExifTool versions. Returns nil for looks with no matching style
+-- (Nostalgic Negative, Forte Chrome, B&W Sepia, or an unrecognized value).
+local function film_to_style_leaf(film)
+    if not film then return nil end
+    local l = tostring(film):lower()
+    if l:find("sepia", 1, true) or l:find("nostalgic", 1, true) or l:find("forte", 1, true) then
+        return nil
+    end
+    if l:find("bleach bypass", 1, true) then return "Eterna Bleach Bypass" end
+    if l:find("classic negative", 1, true) or l:find("classic neg", 1, true) then return "Classic Negative" end
+    if l:find("classic chrome", 1, true) then return "Classic Chrome" end
+    if l:find("pro neg", 1, true) then
+        if l:find("hi", 1, true) then return "Pro Neg. Hi" end
+        if l:find("std", 1, true) or l:find("standard", 1, true) then return "Pro Neg. Std" end
+    end
+    if l:find("reala", 1, true) then return "Reala ACE" end
+    if l:find("provia", 1, true) then return "Provia" end
+    if l:find("velvia", 1, true) then return "Velvia" end
+    if l:find("astia", 1, true) then return "Astia" end
+    if l:find("eterna", 1, true) then return "Eterna" end
+    if l:find("acros", 1, true) then
+        if l:find("red", 1, true) then return "Acros Red Filter" end
+        if l:find("yellow", 1, true) then return "Acros Yellow Filter" end
+        if l:find("green", 1, true) then return "Acros Green Filter" end
+        return "Acros"
+    end
+    if l:find("b&w", 1, true) then
+        if l:find("red", 1, true) then return "Monochrome Red Filter" end
+        if l:find("yellow", 1, true) then return "Monochrome Yellow Filter" end
+        if l:find("green", 1, true) then return "Monochrome Green Filter" end
+        return "Monochrome"
+    end
+    return nil
+end
+
 local function is_supported_fujifilm(image)
     if image.exif_maker ~= "FUJIFILM" then return false end
     local ext = image.filename:lower()
@@ -895,6 +1031,53 @@ local function clear_tags()
     dt.print(string.format(T.msg_clear, #imgs, fuji, cleared, fuji - cleared))
 end
 
+-- NOTE: `image:apply_style(style)` is darktable.styles.apply(style, image) with the
+-- parameters inverted (the docs allow either order; there is no third parameter).
+-- `image:reset()` also follows the darktable Lua API docs (dt_lua_image_t), but neither
+-- call, like the style lookup above, has been run against a real darktable install yet.
+-- Both calls are wrapped in pcall so a mismatch fails one photo quietly
+-- rather than aborting the whole batch; please report any error you see in the terminal.
+local function apply_recipe_styles(images, reset_first)
+    local supported, paths = {}, {}
+    for _, img in ipairs(images) do
+        if is_supported_fujifilm(img) then
+            table.insert(supported, img)
+            table.insert(paths, tostring(img))
+        end
+    end
+    local fuji_count = #supported
+    if fuji_count == 0 then return 0, 0 end
+
+    refresh_style_cache()
+    local exif_map = exiftool_batch(paths)
+
+    local applied = 0
+    for _, img in ipairs(supported) do
+        local ex = exif_map[tostring(img)]
+        local leaf = (ex and next(ex) ~= nil) and film_to_style_leaf(build_recipe_vals(ex).film_mode) or nil
+        local style = leaf and style_cache[leaf]
+        if style then
+            local ok = pcall(function()
+                if reset_first then
+                    pcall(function() img:reset() end)
+                end
+                img:apply_style(style)
+            end)
+            if ok then applied = applied + 1 end
+        end
+    end
+    return fuji_count, applied
+end
+
+local function apply_styles_multi()
+    local T = I18N[get_active_lang()] or I18N.en_US
+    local imgs = dt.gui.selection()
+    if #imgs == 0 then dt.print(T.no_sel) return end
+    local reset_first = read_bool_pref("style_reset_before_apply", false)
+    local fuji, applied = apply_recipe_styles(imgs, reset_first)
+    dt.print(string.format(T.msg_style, #imgs, fuji, applied, fuji - applied))
+end
+
 local INIT_LANG = get_active_lang()
 local T_INIT = I18N[INIT_LANG] or I18N.en_US
 
@@ -902,7 +1085,8 @@ local manual_checkboxes = {}
 local manual_group_checkboxes = {}
 local updating_ui = false
 
-local lang_combo, auto_imp_cb, skip_def_cb, short_cb, all_btn, none_btn, sec_lbl, run_btn, clr_btn
+local lang_combo, auto_imp_cb, skip_def_cb, short_cb, all_btn, none_btn, tag_sec_lbl, run_btn, clr_btn
+local style_sec_lbl, style_status_lbl, style_recheck_btn, style_reset_cb, style_import_cb, style_apply_btn
 
 local function is_group_all_checked(grp_id)
     for _, p in ipairs(group_items[grp_id] or {}) do
@@ -972,11 +1156,22 @@ local function refresh_ui_language()
     short_cb.tooltip    = T.short_tag_tip
     all_btn.label       = T.all
     none_btn.label      = T.none
-    sec_lbl.label       = T.sec
+    tag_sec_lbl.label   = T.tag_sec
     run_btn.label       = T.run
     run_btn.tooltip     = T.run_tip
     clr_btn.label       = T.clr
     clr_btn.tooltip     = T.clr_tip
+
+    style_sec_lbl.label      = T.style_sec
+    style_recheck_btn.label  = T.style_recheck
+    style_recheck_btn.tooltip = T.style_recheck_tip
+    style_reset_cb.label     = T.style_reset_cb
+    style_reset_cb.tooltip   = T.style_reset_tip
+    style_import_cb.label    = T.style_import_cb
+    style_import_cb.tooltip  = T.style_import_tip
+    style_apply_btn.label    = T.style_apply_btn
+    style_apply_btn.tooltip  = T.style_apply_tip
+    refresh_style_status_label()
 
     for _, g in ipairs(GROUPS) do
         local gcb = manual_group_checkboxes[g.id]
@@ -988,6 +1183,32 @@ local function refresh_ui_language()
 
     for _, p in ipairs(PARAMS) do
         manual_checkboxes[p.id].label = format_tree_label(p, lang)
+    end
+end
+
+-- Updates the style status label text/tooltip from the current style_cache state.
+-- Call refresh_style_cache() yourself first if you need up-to-date numbers.
+function refresh_style_status_label()
+    local T = I18N[get_active_lang()] or I18N.en_US
+    local total = #EXPECTED_STYLE_LEAVES
+    local found = 0
+    for _, leaf in ipairs(EXPECTED_STYLE_LEAVES) do
+        if style_cache[leaf] then found = found + 1 end
+    end
+    if not style_cache_ok then
+        style_status_lbl.label = T.style_status_err
+        style_status_lbl.tooltip = T.style_status_err
+    elseif found == total then
+        style_status_lbl.label = string.format(T.style_status_ok, found, total)
+        style_status_lbl.tooltip = string.format(T.style_status_ok, found, total)
+    else
+        local missing_names = {}
+        for _, leaf in ipairs(EXPECTED_STYLE_LEAVES) do
+            if not style_cache[leaf] then table.insert(missing_names, leaf) end
+        end
+        style_status_lbl.label = string.format(T.style_status_missing, found, total, total - found)
+        style_status_lbl.tooltip = string.format(T.style_status_missing, found, total, total - found)
+            .. "\n" .. table.concat(missing_names, ", ")
     end
 end
 
@@ -1031,18 +1252,7 @@ none_btn = dt.new_widget("button") {
     clicked_callback = function() set_all_manual_params(false) end
 }
 
-sec_lbl = dt.new_widget("section_label") { label = T_INIT.sec }
-
-local box_items = {
-    orientation = "vertical",
-    lang_combo,
-    auto_imp_cb,
-    skip_def_cb,
-    short_cb,
-    dt.new_widget("separator") {},
-    dt.new_widget("box") { orientation = "horizontal", all_btn, none_btn },
-    sec_lbl,
-}
+local group_widgets = {}
 
 for _, g in ipairs(GROUPS) do
     local parent_cb = dt.new_widget("check_button") {
@@ -1055,7 +1265,7 @@ for _, g in ipairs(GROUPS) do
         end
     }
     manual_group_checkboxes[g.id] = parent_cb
-    table.insert(box_items, parent_cb)
+    table.insert(group_widgets, parent_cb)
 
     for _, p in ipairs(group_items[g.id]) do
         local cb = dt.new_widget("check_button") {
@@ -1069,7 +1279,7 @@ for _, g in ipairs(GROUPS) do
             end
         }
         manual_checkboxes[p.id] = cb
-        table.insert(box_items, cb)
+        table.insert(group_widgets, cb)
     end
 end
 
@@ -1078,21 +1288,77 @@ sync_all_manual_parents()
 run_btn = dt.new_widget("button") { label = T_INIT.run, tooltip = T_INIT.run_tip, clicked_callback = function() tag_multi() end }
 clr_btn = dt.new_widget("button") { label = T_INIT.clr, tooltip = T_INIT.clr_tip, clicked_callback = clear_tags }
 
+tag_sec_lbl = dt.new_widget("section_label") { label = T_INIT.tag_sec }
+
+-- ===== v1.3.0: style application panel =====
+style_sec_lbl = dt.new_widget("section_label") { label = T_INIT.style_sec }
+style_status_lbl = dt.new_widget("label") { label = "", halign = "start" }
+style_recheck_btn = dt.new_widget("button") {
+    label = T_INIT.style_recheck, tooltip = T_INIT.style_recheck_tip,
+    clicked_callback = function()
+        refresh_style_cache()
+        refresh_style_status_label()
+    end
+}
+style_reset_cb = dt.new_widget("check_button") {
+    label = T_INIT.style_reset_cb, tooltip = T_INIT.style_reset_tip,
+    value = read_bool_pref("style_reset_before_apply", false),
+    clicked_callback = function(self)
+        dt.preferences.write(MODULE_NAME, "style_reset_before_apply", "bool", self.value)
+    end
+}
+style_import_cb = dt.new_widget("check_button") {
+    label = T_INIT.style_import_cb, tooltip = T_INIT.style_import_tip,
+    value = read_bool_pref("style_auto_on_import", false),
+    clicked_callback = function(self)
+        dt.preferences.write(MODULE_NAME, "style_auto_on_import", "bool", self.value)
+    end
+}
+style_apply_btn = dt.new_widget("button") {
+    label = T_INIT.style_apply_btn, tooltip = T_INIT.style_apply_tip,
+    clicked_callback = function() apply_styles_multi() end
+}
+
+refresh_style_cache()
+refresh_style_status_label()
+
+local box_items = {
+    orientation = "vertical",
+    lang_combo,
+    dt.new_widget("separator") {},
+    style_sec_lbl,
+    dt.new_widget("box") { orientation = "horizontal", style_status_lbl, style_recheck_btn },
+    dt.new_widget("separator") {},
+    style_import_cb,
+    style_reset_cb,
+    style_apply_btn,
+    dt.new_widget("label") { label = " " },
+    dt.new_widget("separator") {},
+    tag_sec_lbl,
+    auto_imp_cb,
+    skip_def_cb,
+    short_cb,
+    dt.new_widget("separator") {},
+    dt.new_widget("box") { orientation = "horizontal", all_btn, none_btn },
+}
+for _, w in ipairs(group_widgets) do
+    table.insert(box_items, w)
+end
 table.insert(box_items, dt.new_widget("separator") {})
-table.insert(box_items, run_btn)
-table.insert(box_items, clr_btn)
+table.insert(box_items, dt.new_widget("box") { orientation = "horizontal", run_btn, clr_btn })
 
 dt.register_lib(MODULE_NAME, T_INIT.title, true, false, { [dt.gui.views.lighttable] = { "DT_UI_CONTAINER_PANEL_RIGHT_CENTER", 100 } }, dt.new_widget("box")(box_items))
 
 if not find_exiftool_bin() then error "[fujifilm_recipe_tags] exiftool not found" end
 
--- Auto-tag on import: post-import-image only queues Fujifilm images (cheap),
--- post-import-film runs ONE batched ExifTool pass for everything queued.
+-- Auto-tag and auto-apply-style on import are independent toggles:
+-- post-import-image queues Fujifilm images when either one is on, and
+-- post-import-film runs whichever are enabled, each as ONE batched ExifTool pass.
 local pending_import = {}
 local import_total = 0
 
 dt.register_event(MODULE_NAME, "post-import-image", function(e, img)
-    if read_bool_pref("param_auto_on_import", false) then
+    if read_bool_pref("param_auto_on_import", false) or read_bool_pref("style_auto_on_import", false) then
         import_total = import_total + 1
         if is_supported_fujifilm(img) then
             table.insert(pending_import, img)
@@ -1106,12 +1372,21 @@ dt.register_event(MODULE_NAME, "post-import-film", function(e, film)
     pending_import = {}
     import_total = 0
     local T = I18N[get_active_lang()] or I18N.en_US
-    local fuji, tagged = 0, 0
-    if #batch > 0 then
-        dt.print(string.format(T.running, #batch))
-        fuji, tagged = tag_fujifilm_batch(batch)
+
+    if read_bool_pref("param_auto_on_import", false) then
+        local fuji, tagged = 0, 0
+        if #batch > 0 then
+            dt.print(string.format(T.running, #batch))
+            fuji, tagged = tag_fujifilm_batch(batch)
+        end
+        dt.print(string.format(T.msg_import, total, fuji, tagged, fuji - tagged))
     end
-    dt.print(string.format(T.msg_import, total, fuji, tagged, fuji - tagged))
+
+    if read_bool_pref("style_auto_on_import", false) then
+        local reset_first = read_bool_pref("style_reset_before_apply", false)
+        local sfuji, sapplied = apply_recipe_styles(batch, reset_first)
+        dt.print(string.format(T.msg_style_import, total, sfuji, sapplied, sfuji - sapplied))
+    end
 end)
 dt.register_event(MODULE_NAME, "shortcut", tag_multi, T_INIT.sc)
 
