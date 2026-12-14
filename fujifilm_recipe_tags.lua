@@ -1,13 +1,13 @@
 --[[
   fujifilm_recipe_tags.lua
-  Version: 1.3.0
+  Version: 1.3.1
   Author:  Airy-Lab (https://github.com/airy-lab)
   License: MIT
 
   Description:
   Reads Fujifilm (.RAF, .JPG/.JPEG, .HEIF/.HEIC/.HIF) MakerNotes via ExifTool
   and writes structured recipe tags ([01]-[15]) in darktable, and applies
-  darktable styles matching the [01] Film Simulation. Supports zh_TW, zh_CN,
+  darktable styles matching the [01] Film Simulation to RAF files. Supports zh_TW, zh_CN,
   ja_JP, en_US with automatic UI language detection, optional auto-tag and
   auto-apply-style on import, and a Skip Default Values option.
 
@@ -113,12 +113,12 @@ local I18N = {
         style_recheck_tip = "重新掃描是否已安裝「Fujifilm Recipe Tags」樣式群組",
         style_reset_cb = "套用前先清除編輯歷史",
         style_reset_tip = "開啟：套用樣式前先清除照片目前所有編輯（曝光、裁切、白平衡等），且無法復原，再套用樣式。關閉（預設）：樣式會疊加在現有編輯之後，並覆蓋 AgX、Primaries、Color Contrast、Color Balance RGB 等模組的設定，同時關閉 Filmic RGB／Sigmoid／Base Curve",
-        style_import_cb = "匯入新照片時自動套用樣式",
-        style_import_tip = "勾選後，匯入富士照片時會依 [01] 軟片模擬自動套用對應樣式；行為與覆蓋範圍同「套用前先清除編輯歷史」的說明。新匯入的照片通常沒有編輯，清除歷史的影響較小",
+        style_import_cb = "匯入新照片時自動套用樣式（僅 RAF）",
+        style_import_tip = "勾選後，匯入富士照片時會依 [01] 軟片模擬自動套用對應樣式；行為與覆蓋範圍同「套用前先清除編輯歷史」的說明。新匯入的照片通常沒有編輯，清除歷史的影響較小。僅套用 RAF，JPG/HEIF 略過",
         style_apply_btn = "🎨  套用軟片模擬樣式",
-        style_apply_tip = "依選取照片的 [01] 軟片模擬，套用「Fujifilm Recipe Tags」樣式；會覆蓋 AgX、Primaries、Color Contrast、Color Balance RGB 等模組設定，並關閉 Filmic RGB／Sigmoid／Base Curve。沒有對應樣式（如 Nostalgic Negative、Forte Chrome、B&W Sepia）的照片會略過",
-        msg_style = "選取 %d 張｜富士 %d 張（已套用 %d 張｜未套用 %d 張）",
-        msg_style_import = "自動匯入 %d 張｜富士 %d 張（已套用 %d 張｜未套用 %d 張）",
+        style_apply_tip = "依選取照片的 [01] 軟片模擬，套用「Fujifilm Recipe Tags」樣式；會覆蓋 AgX、Primaries、Color Contrast、Color Balance RGB 等模組設定，並關閉 Filmic RGB／Sigmoid／Base Curve。沒有對應樣式（如 Nostalgic Negative、Forte Chrome、B&W Sepia）的照片會略過。僅套用 RAF，JPG/HEIF 略過",
+        msg_style = "選取 %d 張｜富士RAF %d 張（已套用 %d 張｜未套用 %d 張）",
+        msg_style_import = "自動匯入 %d 張｜富士RAF %d 張（已套用 %d 張｜未套用 %d 張）",
     },
     zh_CN = {
         title = "Fujifilm 参数标签", lang_lbl = "语言 / Language", lang_tip = "选择界面与标签语言（Auto 自动跟随 darktable 语系）",
@@ -148,12 +148,12 @@ local I18N = {
         style_recheck_tip = "重新扫描是否已安装「Fujifilm Recipe Tags」样式群组",
         style_reset_cb = "套用前先清除编辑历史",
         style_reset_tip = "开启：套用样式前先清除照片目前所有编辑（曝光、裁剪、白平衡等），且无法还原，再套用样式。关闭（默认）：样式会叠加在现有编辑之后，并覆盖 AgX、Primaries、Color Contrast、Color Balance RGB 等模块的设置，同时关闭 Filmic RGB／Sigmoid／Base Curve",
-        style_import_cb = "导入新照片时自动套用样式",
-        style_import_tip = "勾选后，导入富士照片时会依 [01] 胶片模拟自动套用对应样式；行为与覆盖范围同「套用前先清除编辑历史」的说明。新导入的照片通常没有编辑，清除历史的影响较小",
+        style_import_cb = "导入新照片时自动套用样式（仅 RAF）",
+        style_import_tip = "勾选后，导入富士照片时会依 [01] 胶片模拟自动套用对应样式；行为与覆盖范围同「套用前先清除编辑历史」的说明。新导入的照片通常没有编辑，清除历史的影响较小。仅套用 RAF，JPG/HEIF 跳过",
         style_apply_btn = "🎨  套用胶片模拟样式",
-        style_apply_tip = "依选中照片的 [01] 胶片模拟，套用「Fujifilm Recipe Tags」样式；会覆盖 AgX、Primaries、Color Contrast、Color Balance RGB 等模块设置，并关闭 Filmic RGB／Sigmoid／Base Curve。没有对应样式（如 Nostalgic Negative、Forte Chrome、B&W Sepia）的照片会跳过",
-        msg_style = "选中 %d 张｜富士 %d 张（已套用 %d 张｜未套用 %d 张）",
-        msg_style_import = "自动导入 %d 张｜富士 %d 张（已套用 %d 张｜未套用 %d 张）",
+        style_apply_tip = "依选中照片的 [01] 胶片模拟，套用「Fujifilm Recipe Tags」样式；会覆盖 AgX、Primaries、Color Contrast、Color Balance RGB 等模块设置，并关闭 Filmic RGB／Sigmoid／Base Curve。没有对应样式（如 Nostalgic Negative、Forte Chrome、B&W Sepia）的照片会跳过。仅套用 RAF，JPG/HEIF 跳过",
+        msg_style = "选中 %d 张｜富士RAF %d 张（已套用 %d 张｜未套用 %d 张）",
+        msg_style_import = "自动导入 %d 张｜富士RAF %d 张（已套用 %d 张｜未套用 %d 张）",
     },
     ja_JP = {
         title = "Fujifilm レシピタグ", lang_lbl = "言語 / Language", lang_tip = "UIとタグの言語を選択（Auto は darktable に追従）",
@@ -183,12 +183,12 @@ local I18N = {
         style_recheck_tip = "「Fujifilm Recipe Tags」スタイルグループがインストールされているか再スキャンします",
         style_reset_cb = "適用前に編集履歴をクリア",
         style_reset_tip = "オン：スタイル適用前に現在の編集（露出・切り抜き・ホワイトバランスなど）をすべて消去します（元に戻せません）。オフ（既定）：スタイルは既存の編集の後に追加され、AgX・Primaries・Color Contrast・Color Balance RGB 等のモジュール設定を上書きし、Filmic RGB／Sigmoid／Base Curve を無効化します",
-        style_import_cb = "インポート時に自動でスタイルを適用",
-        style_import_tip = "オンにすると、富士フイルム画像のインポート時に [01] フィルムシミュレーションに応じたスタイルを自動適用します。上書き範囲は「適用前に編集履歴をクリア」と同じです。新規インポート画像は通常未編集のため影響は小さくなります",
+        style_import_cb = "インポート時に自動でスタイルを適用（RAF のみ）",
+        style_import_tip = "オンにすると、富士フイルム画像のインポート時に [01] フィルムシミュレーションに応じたスタイルを自動適用します。上書き範囲は「適用前に編集履歴をクリア」と同じです。新規インポート画像は通常未編集のため影響は小さくなります。RAF のみに適用し、JPG/HEIF はスキップします",
         style_apply_btn = "🎨  フィルムシミュレーションのスタイルを適用",
-        style_apply_tip = "選択写真の [01] フィルムシミュレーションに応じて「Fujifilm Recipe Tags」スタイルを適用します。AgX・Primaries・Color Contrast・Color Balance RGB 等を上書きし、Filmic RGB／Sigmoid／Base Curve を無効化します。対応スタイルのない設定（Nostalgic Negative、Forte Chrome、B&W Sepia 等）はスキップされます",
-        msg_style = "選択 %d 枚｜富士フイルム %d 枚（適用 %d 枚｜未適用 %d 枚）",
-        msg_style_import = "自動インポート %d 枚｜富士フイルム %d 枚（適用 %d 枚｜未適用 %d 枚）",
+        style_apply_tip = "選択写真の [01] フィルムシミュレーションに応じて「Fujifilm Recipe Tags」スタイルを適用します。AgX・Primaries・Color Contrast・Color Balance RGB 等を上書きし、Filmic RGB／Sigmoid／Base Curve を無効化します。対応スタイルのない設定（Nostalgic Negative、Forte Chrome、B&W Sepia 等）はスキップされます。RAF のみに適用し、JPG/HEIF はスキップします",
+        msg_style = "選択 %d 枚｜富士フイルムRAF %d 枚（適用 %d 枚｜未適用 %d 枚）",
+        msg_style_import = "自動インポート %d 枚｜富士フイルムRAF %d 枚（適用 %d 枚｜未適用 %d 枚）",
     },
     en_US = {
         title = "Fujifilm Recipe Tags", lang_lbl = "Language", lang_tip = "Select UI & tag language (Auto follows darktable UI)",
@@ -218,12 +218,12 @@ local I18N = {
         style_recheck_tip = "Rescan whether the \"Fujifilm Recipe Tags\" style group is installed",
         style_reset_cb = "Reset edit history before applying",
         style_reset_tip = "On: erases ALL current edits (exposure, crop, white balance, etc.) before applying the style, and this cannot be undone. Off (default): the style is layered on top of existing edits and overwrites the AgX, Primaries, Color Contrast and Color Balance RGB modules, and disables Filmic RGB / Sigmoid / Base Curve",
-        style_import_cb = "Auto-apply style on import",
-        style_import_tip = "When on, Fujifilm photos are matched to a style by [01] Film Simulation and the style is applied automatically on import. Overwrite behavior is the same as \"Reset edit history before applying\". Freshly imported photos are usually unedited, so resetting has little effect",
+        style_import_cb = "Auto-apply style on import (RAF only)",
+        style_import_tip = "When on, Fujifilm photos are matched to a style by [01] Film Simulation and the style is applied automatically on import. Overwrite behavior is the same as \"Reset edit history before applying\". Freshly imported photos are usually unedited, so resetting has little effect. RAF only; JPG/HEIF are skipped",
         style_apply_btn = "🎨  Apply Film Simulation Style",
-        style_apply_tip = "Applies the matching \"Fujifilm Recipe Tags\" style based on each selected photo's [01] Film Simulation. Overwrites the AgX, Primaries, Color Contrast and Color Balance RGB modules, and disables Filmic RGB / Sigmoid / Base Curve. Photos with no matching style (Nostalgic Negative, Forte Chrome, B&W Sepia, etc.) are skipped",
-        msg_style = "Selected %d | Fujifilm %d (Applied %d | Unapplied %d)",
-        msg_style_import = "Imported %d | Fujifilm %d (Applied %d | Unapplied %d)",
+        style_apply_tip = "Applies the matching \"Fujifilm Recipe Tags\" style based on each selected photo's [01] Film Simulation. Overwrites the AgX, Primaries, Color Contrast and Color Balance RGB modules, and disables Filmic RGB / Sigmoid / Base Curve. Photos with no matching style (Nostalgic Negative, Forte Chrome, B&W Sepia, etc.) are skipped. RAF only; JPG/HEIF are skipped",
+        msg_style = "Selected %d | Fujifilm RAF %d (Applied %d | Unapplied %d)",
+        msg_style_import = "Imported %d | Fujifilm RAF %d (Applied %d | Unapplied %d)",
     }
 }
 
@@ -1040,7 +1040,8 @@ end
 local function apply_recipe_styles(images, reset_first)
     local supported, paths = {}, {}
     for _, img in ipairs(images) do
-        if is_supported_fujifilm(img) then
+        -- Styles apply to RAF only; JPG/HEIF already have the simulation baked in.
+        if is_supported_fujifilm(img) and img.filename:lower():match("%.raf$") then
             table.insert(supported, img)
             table.insert(paths, tostring(img))
         end
